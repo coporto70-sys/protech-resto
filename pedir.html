@@ -57,6 +57,10 @@ label{display:block;font-size:.9rem;color:var(--mut);margin-top:12px}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.84);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:14px}
 .zoom img{max-width:100%;max-height:64vh;border-radius:16px;object-fit:contain}
 .zoom .t{color:#fff;font-weight:800;font-size:1.15rem;text-align:center}
+.solo{text-align:center;padding:28px 20px}.solo .e{font-size:3.4rem}.solo h2{font-size:1.5rem;margin:8px 0 6px}
+.acc.big{grid-template-columns:1fr;gap:12px;margin:22px 0 6px}
+.acc.big button{padding:20px 12px;font-size:1.15rem;border-width:2px}
+.acc.big button[data-a="llamar"]:not(:disabled){background:var(--brand);border-color:var(--brand);color:#fff}
 .ban{background:#faf1df;border:1.5px solid #e3c98a;border-radius:12px;padding:10px 12px;margin:12px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .ban button{padding:8px 12px;background:var(--brand);color:#fff}
 </style>
@@ -73,6 +77,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const money = n => '$' + Math.round(n).toLocaleString('es-CL');
 const P = new URLSearchParams(location.search);
 const LOCAL = P.get('l') || '', MESA = parseInt(P.get('m'), 10) || 0;
+const SOLO_AVISOS = MESA > 100;   // Piso 2: el QR solo sirve para llamar al garzón y pedir la cuenta (sin carta ni pedidos)
 const nmMesa = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
 let M = null, cart = {}, step = 'menu', err = '', busy = false, nota = '', nombre = '';
 let PED = null, AV = {}, aviso = '', armada = 0, poll = null, busq = '', catSel = '', zoomId = null;   // PED: pedido en curso · AV: avisos de la mesa
@@ -109,10 +114,10 @@ function msgPantalla(e, t, d) { return head() + `<main><div class="center card">
 const finalizado = () => !!PED && (PED.estado === 'rechazado' || PED.fase >= 4);
 const textoPed = () => !PED ? '' : PED.estado === 'rechazado' ? 'no se pudo tomar' : PED.fase <= 1 ? 'la caja lo está confirmando' : PED.fase === 2 ? 'en preparación' : PED.fase === 3 ? 'en camino a tu mesa' : 'entregado';
 /* Botones de la mesa. "Pedir la cuenta" pide tocar dos veces para no avisar por error. Si la base aún no tiene la migración 032, no se muestran. */
-function acciones() {
+function acciones(big) {
   if (M.confirmar === undefined) return '';
   const g = AV.garzon && Date.now() - AV.garzon < 120000, c = AV.cuenta && Date.now() - AV.cuenta < 1800000, arm = !c && armada && Date.now() - armada < 4000;
-  return `<div class="acc"><button data-a="llamar" ${g ? 'disabled' : ''}>${g ? '✓ Ya avisamos al garzón' : '🔔 Llamar al garzón'}</button>
+  return `<div class="acc${big ? ' big' : ''}"><button data-a="llamar" ${g ? 'disabled' : ''}>${g ? '✓ Ya avisamos al garzón' : '🔔 Llamar al garzón'}</button>
     <button data-a="cuenta" class="${arm ? 'arm' : ''}" ${c ? 'disabled' : ''}>${c ? '✓ Cuenta pedida' : arm ? 'Toca otra vez para confirmar' : '🧾 Pedir la cuenta'}</button></div>${aviso ? `<div class="err">${esc(aviso)}</div>` : ''}`;
 }
 function seguimientoHTML() {
@@ -167,6 +172,13 @@ function resumenHTML() {
     <button class="btn-line" style="width:100%;margin-top:8px" data-a="volver">Seguir pidiendo</button></div>
     <p class="mut" style="margin-top:10px;text-align:center">Los precios incluyen todo. La propina es voluntaria y se agrega al pagar.</p></main>`;
 }
+/* Piso 2: pantalla única con los dos botones grandes */
+function avisosHTML() {
+  if (M.confirmar === undefined) return msgPantalla('🙋', 'Aquí llama a tu garzón', 'Levanta la mano y un garzón te atiende enseguida.');
+  return head() + `<main><div class="card solo"><div class="e">🙋</div><h2>Aquí llama a tu garzón</h2>
+    <p class="mut">Toca un botón y le avisamos al garzón para que venga a tu mesa.</p>${acciones(true)}
+    <p class="mut" style="margin-top:12px">Para pedir la cuenta toca dos veces, así evitamos avisos por error.</p></div></main>`;
+}
 function listoHTML() {
   return head() + `<main><div class="center card"><div class="e">✅</div><h2>¡Pedido enviado!</h2><p class="mut">Ya llegó a cocina. Un garzón te lo llevará a tu mesa.</p>
     <button class="btn" style="margin-top:20px;width:100%" data-a="otro">Pedir algo más</button></div></main>`;
@@ -177,6 +189,7 @@ function render() {
   if (M.error === 'qr_invalido') { app.innerHTML = msgPantalla('🤔', 'QR no válido', 'Escanea de nuevo el QR de tu mesa o llama a un garzón.'); return; }
   if (M.error === 'conexion') { app.innerHTML = msgPantalla('📶', 'Sin conexión', 'No pudimos cargar la carta. Revisa tu internet y vuelve a intentarlo, o llama a un garzón.'); return; }
   if (M.error) { app.innerHTML = msgPantalla('🙏', M.error === 'no_existe' ? 'Local no encontrado' : 'Pedido por QR no disponible', MSG[M.error] || 'Llama a un garzón.'); return; }
+  if (SOLO_AVISOS) { app.innerHTML = avisosHTML(); return; }
   app.innerHTML = step === 'seg' && PED ? seguimientoHTML() : step === 'listo' ? listoHTML() : step === 'resumen' ? resumenHTML() : menuHTML();
 }
 /* Avance del pedido: se consulta cada 4 s mientras el cliente lo está mirando */
@@ -248,7 +261,7 @@ document.addEventListener('click', async e => {
 });
 /* Si el cliente recarga la página o vuelve desde otra app, retoma el seguimiento de su pedido (hasta 6 horas) */
 cargar().then(async () => {
-  const s = memo.get();
+  const s = SOLO_AVISOS ? null : memo.get();
   if (s && s.id && Date.now() - s.t < 6 * 3600e3 && M && !M.error) {
     PED = { id: s.id, estado: 'por_confirmar', fase: 1, motivo: '' };
     await estadoPed();

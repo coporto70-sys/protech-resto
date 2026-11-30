@@ -1699,9 +1699,9 @@ function imprimirQR() {
   w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>QR de mesas · ' + esc(l.name) + '</title><style>' +
     'body{font-family:system-ui,sans-serif;margin:0;padding:12px}h1{font-size:1rem;margin:0 0 10px}.g{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}' +
     '.t{border:2px solid #0f172a;border-radius:14px;padding:14px;text-align:center;break-inside:avoid}.t svg{width:100%;max-width:220px;height:auto}' +
-    '.t b{display:block;font-size:1.5rem;margin-top:6px}.t span{display:block;font-size:.95rem;color:#475569;margin-top:2px}' +
+    '.t b{display:block;font-size:1.5rem;margin-top:6px}.t b.ll{font-size:1.35rem;margin:0 0 8px}.t span{display:block;font-size:.95rem;color:#475569;margin-top:2px}' +
     '@media print{h1{display:none}body{padding:0}}</style></head><body><h1>Imprime esta hoja (Ctrl+P) y recorta un QR por mesa.</h1><div class="g">' +
-    mesas.map(m => '<div class="t">' + svg(m) + '<b>' + esc(nm(m)) + '</b><span>Escanea y pide desde tu mesa</span><span>' + esc(l.name) + '</span></div>').join('') + '</div></body></html>');
+    mesas.map(m => '<div class="t">' + (m > 100 ? '<b class="ll">🔔 Aquí llama a tu garzón</b>' : '') + svg(m) + '<b>' + esc(nm(m)) + '</b><span>' + (m > 100 ? 'Escanea para llamar al garzón o pedir la cuenta' : 'Escanea y pide desde tu mesa') + '</span><span>' + esc(l.name) + '</span></div>').join('') + '</div></body></html>');
   w.document.close();
 }
 
