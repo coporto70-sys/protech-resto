@@ -1,4 +1,4 @@
-// Protech Resto · avisos push a la administradora
+// Protech Resto · avisos push a la administradora y a los garzones
 // Función Edge de Supabase. IMPORTANTE: publicarla con la verificación de JWT DESACTIVADA
 // (la llama la base de datos con una clave interna, y el navegador solo para pedir la clave pública).
 // No necesita secretos propios: las claves VAPID se crean solas la primera vez y se guardan en resto_push_config.
@@ -50,7 +50,12 @@ Deno.serve(async (req) => {
     if (!b.local_id || !b.titulo) return json({ error: "faltan datos" }, 400);
     const k = await claves();
     webpush.setVapidDetails("mailto:soporte@protechdigital.cl", k.pub, k.priv);
-    const { data: subs } = await db.from("resto_push_subs").select("id,endpoint,p256dh,auth").eq("local_id", b.local_id);
+    // Destinatario: sin "para" = administración (como siempre) · "*garzones" = todos los garzones · otro = ese garzón
+    let q = db.from("resto_push_subs").select("id,endpoint,p256dh,auth").eq("local_id", b.local_id);
+    if (!b.para) q = q.neq("rol", "garzon");
+    else if (b.para === "*garzones") q = q.eq("rol", "garzon");
+    else q = q.eq("rol", "garzon").eq("quien", String(b.para));
+    const { data: subs } = await q;
     const payload = JSON.stringify({ titulo: String(b.titulo).slice(0, 80), cuerpo: String(b.cuerpo || "").slice(0, 200), tag: String(b.tag || "resto"), url: "./" });
     let enviados = 0;
     await Promise.all((subs || []).map(async (s) => {

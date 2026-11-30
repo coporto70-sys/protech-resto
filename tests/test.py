@@ -351,8 +351,9 @@ e=run({'email':'u','role':'','db':db_gasto()},K9,LS_ADM2+"try{Object.definePrope
 
 def K10(pg):
     pg.wait_for_timeout(800)
-    check('K10: el garzón no ve los avisos de la administradora', 'Avisos en el celular' not in pg.inner_text('#app') and pg.locator('[data-act="pushon"]').count()==0)
-e=run({'email':'u','role':'','db':db_gasto()},K10,LS_ANA); print('ERR K10',e)
+    t=pg.inner_text('#app')
+    check('K10: el garzón ve SUS avisos (pedido listo y sus mesas), no los de la administradora', 'cocina tenga listo tu pedido' in t and 'anular un producto' not in t and pg.locator('[data-act="pushon"]').count()==1)
+e=run({'email':'u','role':'','db':db_gasto()},K10,LS_ANA+"try{Object.defineProperty(Notification,'permission',{get:()=>'default'})}catch(e){}"); print('ERR K10',e)
 
 
 def db_prop():
