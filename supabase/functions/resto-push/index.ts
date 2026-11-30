@@ -51,11 +51,14 @@ Deno.serve(async (req) => {
     const k = await claves();
     webpush.setVapidDetails("mailto:soporte@protechdigital.cl", k.pub, k.priv);
     // Destinatario: sin "para" = administración (como siempre) · "*garzones" = todos los garzones · otro = ese garzón
-    let q = db.from("resto_push_subs").select("id,endpoint,p256dh,auth").eq("local_id", b.local_id);
-    if (!b.para) q = q.neq("rol", "garzon");
-    else if (b.para === "*garzones") q = q.eq("rol", "garzon");
-    else q = q.eq("rol", "garzon").eq("quien", String(b.para));
-    const { data: subs } = await q;
+    // (se filtra aquí y no en la consulta: así funciona igual antes y después de la migración 041)
+    const { data: todos } = await db.from("resto_push_subs").select("*").eq("local_id", b.local_id);
+    const subs = (todos || []).filter((s: any) => {
+      const garzon = s.rol === "garzon";
+      if (!b.para) return !garzon;
+      if (b.para === "*garzones") return garzon;
+      return garzon && s.quien === String(b.para);
+    });
     const payload = JSON.stringify({ titulo: String(b.titulo).slice(0, 80), cuerpo: String(b.cuerpo || "").slice(0, 200), tag: String(b.tag || "resto"), url: "./" });
     let enviados = 0;
     await Promise.all((subs || []).map(async (s) => {
