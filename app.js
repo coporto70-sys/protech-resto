@@ -265,14 +265,14 @@ const qaIc = n => { const a = (D.qrAv || []).filter(x => x.mesa === n); return a
 function qrPanelHTML() {
   const l = L();
   if (!l.qrOk || (rolesOn() && !esAdm() && !esGarzonRol())) return '';
-  const avs = (l.qrAv || []).filter(a => !esGarzonRol() || mesaPropia(a.mesa)), pd = l.qrPend || [];
+  const avs = (l.qrAv || []).filter(a => !esGarzonRol() || (mesaPropia(a.mesa) && (!a.gz || duenoMesa(a.mesa) || a.gz === S.quien))), pd = l.qrPend || [];
   if (!pd.length && !avs.length) return '';
   const tot = p => p.items.reduce((a, i) => a + (+i.q || 0) * (+i.p || 0), 0);
-  const ped = pd.map(p => `<div class="row" style="align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${nm(p.mesa)}</b> · hace ${mins(p.t)} min · ${money(tot(p))}
+  const ped = pd.map(p => `<div class="row" style="align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${nm(p.mesa)}</b>${p.gz ? ' · para ' + esc(p.gz) : ''} · hace ${mins(p.t)} min · ${money(tot(p))}
       <div>${p.items.map(i => i.q + '× ' + esc(i.n)).join(', ')}</div>${esc(p.nota.replace(/^📱 Pedido QR( · )?/, '')) ? `<div class="mut">${esc(p.nota.replace(/^📱 Pedido QR( · )?/, ''))}</div>` : ''}</div>
       ${S.qrr === p.id ? `<div style="display:grid;gap:6px;min-width:220px"><input id="qrr-m" data-keep placeholder="Motivo (opcional, lo ve el cliente)" maxlength="120" value="${fv('qrr-m')}"><div style="display:flex;gap:6px"><button class="btn-bad" data-act="qrnook" data-id="${p.id}">Rechazar pedido</button><button class="btn-line" data-act="qrnocancel">Volver</button></div></div>`
       : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ok" data-act="qrok" data-id="${p.id}">✅ Confirmar y mandar a cocina</button><button class="btn-line" data-act="qrno" data-id="${p.id}">Rechazar</button></div>`}</div>`).join('');
-  const av = avs.map(a => `<div class="row"><div>${a.tipo === 'cuenta' ? '🧾' : '🔔'} <b>${nm(a.mesa)}</b> ${a.tipo === 'cuenta' ? 'pidió la cuenta' : 'llama al garzón'} <span class="mut">· hace ${mins(a.t)} min</span></div>
+  const av = avs.map(a => `<div class="row"><div>${a.tipo === 'cuenta' ? '🧾' : '🔔'} <b>${nm(a.mesa)}</b> ${a.tipo === 'cuenta' ? 'pidió la cuenta' : 'llama al garzón'}${a.gz ? ' <span class="mut">· para ' + esc(a.gz) + '</span>' : ''} <span class="mut">· hace ${mins(a.t)} min</span></div>
       <div style="display:flex;gap:6px">${a.tipo === 'cuenta' ? `<button class="btn-line" data-act="mesa" data-n="${a.mesa}">Ver mesa</button>` : ''}<button class="btn-ok" data-act="qratender" data-id="${a.id}">Atendido</button></div></div>`).join('');
   return `<div class="card" style="margin-bottom:12px;border:2px solid var(--brand)">${pd.length ? `<b>📱 Pedidos QR por confirmar (${pd.length})</b>${ped}` : ''}${avs.length ? `<div style="${pd.length ? 'margin-top:10px;' : ''}"><b>Avisos de las mesas</b></div>${av}` : ''}</div>`;
 }
@@ -356,8 +356,8 @@ async function cargar(parcial) {
   if (qrp && qrp.error && /does not exist|schema cache|relation|pendiente/i.test(qrp.error.message || '')) QRNO = true;
   D.qrOk = !!(qrp && !qrp.error && qra && !qra.error);
   D.qrc = D.qrOk && !!loc.data.qr_confirmar;
-  D.qrPend = D.qrOk ? (qrp.data || []).map(r => ({ id: r.id, mesa: r.mesa, items: r.items || [], nota: r.nota || '', t: +new Date(r.created_at) })) : [];
-  D.qrAv = D.qrOk ? (qra.data || []).map(r => ({ id: r.id, mesa: r.mesa, tipo: r.tipo, t: +new Date(r.created_at) })) : [];
+  D.qrPend = D.qrOk ? (qrp.data || []).map(r => ({ id: r.id, mesa: r.mesa, gz: r.garzon || '', items: r.items || [], nota: r.nota || '', t: +new Date(r.created_at) })) : [];
+  D.qrAv = D.qrOk ? (qra.data || []).map(r => ({ id: r.id, mesa: r.mesa, tipo: r.tipo, gz: r.garzon || '', t: +new Date(r.created_at) })) : [];
   D.insumos.sort(porNombre); D.provs.sort(porNombre); /* inventario de producción y proveedores siempre de la A a la Z */
   outLoad(); outAplicar();
   D.anuOk =!!(anu && !anu.error); /* falso hasta que se ejecute la migración de anulaciones */

@@ -61,6 +61,10 @@ label{display:block;font-size:.9rem;color:var(--mut);margin-top:12px}
 .acc.big{grid-template-columns:1fr;gap:12px;margin:22px 0 6px}
 .acc.big button{padding:20px 12px;font-size:1.15rem;border-width:2px}
 .acc.big button[data-a="llamar"]:not(:disabled){background:var(--brand);border-color:var(--brand);color:#fff}
+.gz{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0}
+.gz b{display:block;margin-bottom:8px}.gz .chips{flex-wrap:wrap;overflow:visible;padding:0}
+.gz.ok{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}
+.gz.ok button{background:transparent;color:var(--brand);padding:4px 6px;font-size:.9rem;text-decoration:underline}
 .ban{background:#faf1df;border:1.5px solid #e3c98a;border-radius:12px;padding:10px 12px;margin:12px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .ban button{padding:8px 12px;background:var(--brand);color:#fff}
 </style>
@@ -80,8 +84,13 @@ const LOCAL = P.get('l') || '', MESA = parseInt(P.get('m'), 10) || 0;
 const SOLO_AVISOS = MESA > 100;   // Piso 2: el QR solo sirve para llamar al garzón y pedir la cuenta (sin carta ni pedidos)
 const nmMesa = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
 let M = null, cart = {}, step = 'menu', err = '', busy = false, nota = '', nombre = '';
+let GZ = '', gzAbrir = false;   // garzón elegido por el cliente (solo piso 1)
 let PED = null, AV = {}, aviso = '', armada = 0, poll = null, busq = '', catSel = '', zoomId = null;   // PED: pedido en curso · AV: avisos de la mesa
-const KEY = 'pr-ped-' + LOCAL + '-' + MESA;
+const KEY = 'pr-ped-' + LOCAL + '-' + MESA, GKEY = 'pr-gz-' + LOCAL + '-' + MESA;
+try { const g = JSON.parse(localStorage.getItem(GKEY) || 'null'); if (g && Date.now() - g.t < 6 * 3600e3) GZ = g.id; } catch (e) {}
+const gzGuardar = id => { GZ = id; gzAbrir = false; try { id ? localStorage.setItem(GKEY, JSON.stringify({ id, t: Date.now() })) : localStorage.removeItem(GKEY); } catch (e) {} };
+const gzLista = () => (!SOLO_AVISOS && M && Array.isArray(M.garzones)) ? M.garzones : [];
+const gzNombre = () => ((gzLista().find(g => g.id === GZ) || {}).n) || '';
 const memo = {
   get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} },
@@ -105,6 +114,7 @@ async function cargar() {
   if (error || !data) { M = { error: 'conexion' }; return; }
   M = data;
   if (!M.error && !((MESA >= 1 && MESA <= M.mesas) || (MESA >= 101 && MESA <= 100 + M.mesas2))) M = { error: 'mesa_invalida', nombre: M.nombre };
+  if (GZ && M.garzones && !M.garzones.some(g => g.id === GZ)) gzGuardar('');
   if (M.menu) for (const id of Object.keys(cart)) if (!M.menu.some(i => i.id === id)) delete cart[id];
 }
 
@@ -157,7 +167,7 @@ function zoomHTML() {
 }
 function menuHTML() {
   const ban = PED && !finalizado() ? `<div class="ban"><span>Tu pedido: <b>${textoPed()}</b></span><button data-a="verped">Ver</button></div>` : '';
-  return head() + `<main>${acciones()}${ban}<p class="mut">${M.confirmar ? 'Elige lo que quieres: la caja confirmará tu pedido y se enviará a cocina. La cuenta se paga al final con tu garzón o en caja.' : 'Elige lo que quieres y envíalo directo a cocina. La cuenta se paga al final con tu garzón o en caja.'}</p>${err ?`<div class="err">${esc(err)}</div>` : ''}${buscadorHTML()}<div id="lista">${listaHTML()}</div></main>${zoomId ? zoomHTML() : ''}
+  return head() + `<main>${garzonHTML()}${acciones()}${ban}<p class="mut">${M.confirmar ? 'Elige lo que quieres: la caja confirmará tu pedido y se enviará a cocina. La cuenta se paga al final con tu garzón o en caja.' : 'Elige lo que quieres y envíalo directo a cocina. La cuenta se paga al final con tu garzón o en caja.'}</p>${err ?`<div class="err">${esc(err)}</div>` : ''}${buscadorHTML()}<div id="lista">${listaHTML()}</div></main>${zoomId ? zoomHTML() : ''}
     <div class="bar"><button data-a="ver" ${cuenta() ? '' : 'disabled'}><span>${cuenta() ? 'Ver mi pedido (' + cuenta() + ')' : 'Agrega productos'}</span><span>${cuenta() ? money(total()) : ''}</span></button></div>`;
 }
 function resumenHTML() {
@@ -171,6 +181,12 @@ function resumenHTML() {
     <button class="btn" style="width:100%;margin-top:14px;padding:15px" data-a="enviar" ${busy ? 'disabled' : ''}>${busy ? 'Enviando…' : 'Enviar pedido'}</button>
     <button class="btn-line" style="width:100%;margin-top:8px" data-a="volver">Seguir pidiendo</button></div>
     <p class="mut" style="margin-top:10px;text-align:center">Los precios incluyen todo. La propina es voluntaria y se agrega al pagar.</p></main>`;
+}
+/* Piso 1: el cliente elige qué garzón lo atiende (opcional). Si la mesa ya tiene garzón, Resto mantiene ese. */
+function garzonHTML() {
+  const gs = gzLista(); if (!gs.length) return '';
+  if (GZ && gzNombre() && !gzAbrir) return `<div class="gz ok"><span>🙋 Te atiende <b style="display:inline;margin:0">${esc(gzNombre())}</b></span><button data-a="gzcambiar">Cambiar</button></div>`;
+  return `<div class="gz"><b>¿Quién te atiende?</b><div class="chips">${gs.map(g => `<button data-a="gz" data-id="${esc(g.id)}" class="${GZ === g.id ? 'on' : ''}">${esc(g.n)}</button>`).join('')}<button data-a="gz" data-id="" class="${GZ ? '' : 'on'}">No sé / cualquiera</button></div></div>`;
 }
 /* Piso 2: pantalla única con los dos botones grandes */
 function avisosHTML() {
@@ -217,6 +233,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, id = b.dataset.id;
   if (a === 'mas') { cart[id] = Math.min(20, (cart[id] || 0) + 1); zoomId = null; }
+  else if (a === 'gz') { gzGuardar(id || ''); }
+  else if (a === 'gzcambiar') { gzAbrir = true; }
   else if (a === 'zoom') { zoomId = id; }
   else if (a === 'cerrarzoom') { zoomId = null; }
   else if (a === 'cat') { catSel = b.dataset.c || ''; }
@@ -231,7 +249,7 @@ document.addEventListener('click', async e => {
     else {
       armada = 0; aviso = ''; AV[tipo] = Date.now(); render();
       setTimeout(() => { if (step === 'seg' || step === 'menu') render(); }, tipo === 'garzon' ? 120500 : 1800500);
-      const { error } = await sb.rpc('resto_qr_avisar', { p_local: LOCAL, p_mesa: MESA, p_tipo: tipo });
+      const { error } = await sb.rpc('resto_qr_avisar', Object.assign({ p_local: LOCAL, p_mesa: MESA, p_tipo: tipo }, GZ ? { p_garzon: GZ } : {}));
       if (error) {
         delete AV[tipo];
         const k = Object.keys(MSG).find(x => (error.message || '').includes(x));
@@ -242,7 +260,7 @@ document.addEventListener('click', async e => {
   else if (a === 'enviar' && !busy) {
     busy = true; err = ''; render();
     const items = Object.entries(cart).map(([id, q]) => ({ id, q }));
-    const { data, error } = await sb.rpc('resto_qr_pedir', { p_local: LOCAL, p_mesa: MESA, p_items: items, p_nota: nota, p_nombre: nombre });
+    const { data, error } = await sb.rpc('resto_qr_pedir', Object.assign({ p_local: LOCAL, p_mesa: MESA, p_items: items, p_nota: nota, p_nombre: nombre }, GZ ? { p_garzon: GZ } : {}));
     busy = false;
     if (error || !(data && data.ok)) {
       const m = (error && error.message) || '';
