@@ -81,7 +81,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const money = n => '$' + Math.round(n).toLocaleString('es-CL');
 const P = new URLSearchParams(location.search);
 const LOCAL = P.get('l') || '', MESA = parseInt(P.get('m'), 10) || 0;
-const SOLO_AVISOS = MESA > 100;   // Piso 2: el QR solo sirve para llamar al garzón y pedir la cuenta (sin carta ni pedidos)
+/* Solo avisos (llamar al garzón y pedir la cuenta, sin carta ni pedidos): siempre en el piso 2, y en todas las mesas si el local lo activó (Carta y mesas → Pedido por QR) */
+const soloAvisos = () => MESA > 100 || !!(M && M.solo_avisos);
 const nmMesa = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
 let M = null, cart = {}, step = 'menu', err = '', busy = false, nota = '', nombre = '';
 let GZ = '', gzAbrir = false;   // garzón elegido por el cliente (solo piso 1)
@@ -89,7 +90,7 @@ let PED = null, AV = {}, aviso = '', armada = 0, poll = null, busq = '', catSel 
 const KEY = 'pr-ped-' + LOCAL + '-' + MESA, GKEY = 'pr-gz-' + LOCAL + '-' + MESA;
 try { const g = JSON.parse(localStorage.getItem(GKEY) || 'null'); if (g && Date.now() - g.t < 6 * 3600e3) GZ = g.id; } catch (e) {}
 const gzGuardar = id => { GZ = id; gzAbrir = false; try { id ? localStorage.setItem(GKEY, JSON.stringify({ id, t: Date.now() })) : localStorage.removeItem(GKEY); } catch (e) {} };
-const gzLista = () => (!SOLO_AVISOS && M && Array.isArray(M.garzones)) ? M.garzones : [];
+const gzLista = () => (!soloAvisos() && M && Array.isArray(M.garzones)) ? M.garzones : [];
 const gzNombre = () => ((gzLista().find(g => g.id === GZ) || {}).n) || '';
 const memo = {
   get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } },
@@ -98,6 +99,7 @@ const memo = {
 };
 const PASOS = ['Pedido recibido', 'Pedido confirmado', 'En camino a tu mesa', 'Entregado'];
 const MSG = {
+  solo_avisos: 'En este local el QR es para llamar al garzón o pedir la cuenta. Tu garzón toma el pedido en la mesa.',
   demasiados_avisos: 'Ya avisamos varias veces. Espera un momento, enseguida te atienden.',
   qr_inactivo: 'El pedido por QR no está activo en este local. Llama a un garzón y con gusto te atiende.',
   mesa_invalida: 'Este QR no corresponde a una mesa válida. Llama a un garzón.',
@@ -205,7 +207,7 @@ function render() {
   if (M.error === 'qr_invalido') { app.innerHTML = msgPantalla('🤔', 'QR no válido', 'Escanea de nuevo el QR de tu mesa o llama a un garzón.'); return; }
   if (M.error === 'conexion') { app.innerHTML = msgPantalla('📶', 'Sin conexión', 'No pudimos cargar la carta. Revisa tu internet y vuelve a intentarlo, o llama a un garzón.'); return; }
   if (M.error) { app.innerHTML = msgPantalla('🙏', M.error === 'no_existe' ? 'Local no encontrado' : 'Pedido por QR no disponible', MSG[M.error] || 'Llama a un garzón.'); return; }
-  if (SOLO_AVISOS) { app.innerHTML = avisosHTML(); return; }
+  if (soloAvisos()) { app.innerHTML = avisosHTML(); return; }
   app.innerHTML = step === 'seg' && PED ? seguimientoHTML() : step === 'listo' ? listoHTML() : step === 'resumen' ? resumenHTML() : menuHTML();
 }
 /* Avance del pedido: se consulta cada 4 s mientras el cliente lo está mirando */
@@ -279,7 +281,7 @@ document.addEventListener('click', async e => {
 });
 /* Si el cliente recarga la página o vuelve desde otra app, retoma el seguimiento de su pedido (hasta 6 horas) */
 cargar().then(async () => {
-  const s = SOLO_AVISOS ? null : memo.get();
+  const s = soloAvisos() ? null : memo.get();
   if (s && s.id && Date.now() - s.t < 6 * 3600e3 && M && !M.error) {
     PED = { id: s.id, estado: 'por_confirmar', fase: 1, motivo: '' };
     await estadoPed();
