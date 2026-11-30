@@ -431,6 +431,40 @@ async function inicio() {
 
 /* ---------- Vistas ---------- */
 /* Fachada estilo cafetería: toldo, letrero, vitrina con taza humeante y la carta para entrar */
+/* Íconos de pestañas: trazo fino dorado, mismo grosor en todos (sin imágenes, funcionan sin internet) */
+const TAB_ICO = (() => {
+  const d = {
+    mesas: '<path d="M3 8.5h18"/><path d="M6 8.5V19M18 8.5V19M6 13.5h12"/><path d="M9 5h6"/>',
+    cocina: '<path d="M7 17V13a3.6 3.6 0 0 1-.6-7 3.6 3.6 0 0 1 5.6-2 3.6 3.6 0 0 1 5.6 2 3.6 3.6 0 0 1-.6 7v4z"/><path d="M7 20.5h10M10 13v4M14 13v4"/>',
+    cafe: '<path d="M4 10h13v3.5a6.5 6.5 0 0 1-13 0z"/><path d="M17 11.5h1.2a2.6 2.6 0 0 1 0 5.2H16"/><path d="M8 3.5q-1.2 1.6 0 3.2M11.5 3.5q-1.2 1.6 0 3.2"/><path d="M3 21h15"/>',
+    resv: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M9 14.5l2 2 4-4"/>',
+    turno: '<rect x="3" y="11.5" width="18" height="9" rx="1.6"/><path d="M6 11.5V5.5h8v6M14 8h3.5l1.5 3.5"/><path d="M7 15h1.5M11.2 15h1.5M15.5 15H17M7 17.8h10"/>',
+    caja: '<path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/>',
+    tortas: '<path d="M3.5 20.5h17M5 20.5V13h14v7.5"/><path d="M5 16.2c2.3 1.5 4.6 1.5 7 0s4.7-1.5 7 0"/><path d="M12 13V9.5"/><path d="M12 4.8c.9 1 .9 2.1 0 2.8-.9-.7-.9-1.8 0-2.8z"/>',
+    resumen: '<path d="M4 20.5h16"/><path d="M6.5 20.5v-6M11 20.5V9M15.5 20.5v-4M20 20.5V5.5" stroke-width="2.6"/>',
+    inv: '<path d="M12 3l8 4v10l-8 4-8-4V7z"/><path d="M4 7l8 4 8-4M12 11v10"/><path d="M8 5l8 4"/>',
+    prod: '<path d="M3 11.5h18a9 6.5 0 0 1-18 0z"/><path d="M13.5 11.5L19 3.5"/><path d="M16.2 4.5c1.6-.4 3 .6 2.8 2.2"/><path d="M8 21h8"/>',
+    abast: '<path d="M2.5 4h2.6l2.2 11h11l2-8H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+    garz: '<circle cx="9" cy="6" r="2.6"/><path d="M4 21v-4.5a5 5 0 0 1 10 0V21"/><path d="M13.5 11.2H21"/><path d="M15 11.2a2.3 2.3 0 0 1 4.5 0"/><path d="M9 13.5v3"/>',
+    coms: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.6H9z"/><path d="M8.5 10h1M11.5 10h4M8.5 13.5h1M11.5 13.5h4M8.5 17h1M11.5 17h4"/>',
+    carta: '<path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v14"/><path d="M6 9h3.5M6 12h3.5M14.5 9H18M14.5 12H18"/>',
+    bit: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 3.5V8h4.5"/><path d="M12 7.5V12l3 2"/>',
+    admin: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.3-4.4"/>'
+  };
+  const o = {}; Object.keys(d).forEach(k => { o[k] = `<span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d[k]}</svg></span>`; });
+  return o;
+})();
+/* Mostrador con vitrina para la pantalla de inicio: pasteles, café y masas sobre madera */
+const MOSTRADOR_SVG = `<svg viewBox="0 0 960 120" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="mv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0" stop-opacity=".0"/><stop offset="1" stop-color="#f4e6cc" stop-opacity=".9"/></linearGradient></defs><rect x="0" y="0" width="960" height="104" fill="url(#mv)"/><g stroke="#5a3516" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<g transform="translate(40 40)"><path d="M0 64V30h90v34z" fill="#f4e1bb"/><path d="M0 30h90v12H0z" fill="#fffaf0"/><path d="M0 50h90" stroke="#a0632f"/><path d="M8 30c4-10 14-10 18 0M34 30c4-10 14-10 18 0M60 30c4-10 14-10 18 0" fill="#fffaf0"/><circle cx="45" cy="16" r="6" fill="#b3261e"/></g>
+<g transform="translate(170 64)"><path d="M0 40L60 40 60 14 0 0z" fill="#f4e1bb"/><path d="M0 0L60 14" /><path d="M0 0v40" /><path d="M0 22l60 8" stroke="#a0632f"/></g>
+<g transform="translate(262 58)"><path d="M6 46h44l4-22H2z" fill="#a0632f"/><path d="M4 24c0-16 48-16 48 0z" fill="#fffaf0"/><circle cx="28" cy="6" r="5" fill="#b3261e"/></g>
+<g transform="translate(350 70)"><path d="M0 34c10-34 70-34 80 0z" fill="#d79a45"/><path d="M20 30c4-12 14-16 20-16s16 4 20 16" fill="none" stroke="#a0632f"/><path d="M0 34h80"/></g>
+<g transform="translate(470 22)"><path d="M10 82h80" /><path d="M14 82V30h72v52z" fill="#3a2415"/><path d="M14 30h72v10H14z" fill="#fffaf0"/><path d="M14 56h72" stroke="#c9a24a"/><path d="M22 30c3-8 10-8 13 0M44 30c3-8 10-8 13 0M66 30c3-8 10-8 13 0" fill="#fffaf0"/><path d="M50 4v12M44 10h12" stroke="#c9a24a"/></g>
+<g transform="translate(600 64)"><ellipse cx="34" cy="24" rx="34" ry="16" fill="#d79a45"/><ellipse cx="34" cy="22" rx="12" ry="5" fill="#fffaf0"/><path d="M8 18c8-6 44-6 52 0" fill="none" stroke="#f4e1bb" stroke-width="5"/></g>
+<g transform="translate(710 40)"><path d="M6 20h50v18a25 25 0 0 1-50 0z" fill="#fffaf0"/><path d="M56 26c14 0 14 20-2 20" fill="none"/><ellipse cx="31" cy="20" rx="25" ry="5" fill="#6b3f1d"/><path d="M20 0q-6 7 0 14M34 0q-6 7 0 14" fill="none" stroke="#a0632f" stroke-opacity=".7"/></g>
+<g transform="translate(820 60)"><path d="M0 44h90L78 6H12z" fill="#f4e1bb"/><circle cx="26" cy="12" r="7" fill="#b3261e"/><circle cx="45" cy="9" r="7" fill="#7a3fa0"/><circle cx="64" cy="12" r="7" fill="#b3261e"/><path d="M12 24h66" stroke="#a0632f"/></g>
+</g><path d="M0 104h960" stroke="#c9a24a" stroke-width="4"/></svg>`;
 const TAZA_SVG = `<svg viewBox="0 0 240 220" aria-hidden="true"><g class="taza-vapor" fill="none" stroke="#a0632f" stroke-width="5" stroke-linecap="round" stroke-opacity=".55"><path d="M92 62q-12-14 0-28t0-28"/><path d="M120 66q-12-14 0-28t0-28"/><path d="M148 62q-12-14 0-28t0-28"/></g><ellipse cx="120" cy="196" rx="98" ry="16" fill="#e8d6b5"/><ellipse cx="120" cy="192" rx="84" ry="12" fill="#fffaf0" stroke="#d8c29a" stroke-width="2"/><path d="M52 90h136v18c0 44-30 78-68 78s-68-34-68-78z" fill="#fffaf0" stroke="#5a3516" stroke-width="4"/><path d="M188 104c26 0 30 34 4 40" fill="none" stroke="#5a3516" stroke-width="8" stroke-linecap="round"/><ellipse cx="120" cy="90" rx="68" ry="13" fill="#6b3f1d" stroke="#5a3516" stroke-width="4"/><ellipse cx="120" cy="90" rx="56" ry="8" fill="#a0632f"/><path d="M106 89q14-9 28 0q-14 7-28 0z" fill="#f4e1bb"/><path d="M60 128q60 14 120 0" fill="none" stroke="#c9a24a" stroke-width="5"/></svg>`;
 const LOGO_TAZA = `<span class="logo-taza" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9h13v3a6.5 6.5 0 0 1-13 0z" fill="#2b1b10"/><path d="M17 10.5c2.6 0 2.6 4-.3 4" fill="none" stroke="#2b1b10" stroke-width="1.8"/><path d="M8 3.5q-1.2 1.5 0 3M11.5 3.5q-1.2 1.5 0 3" fill="none" stroke="#2b1b10" stroke-width="1.5" stroke-linecap="round"/><rect x="3" y="19" width="15" height="1.8" rx=".9" fill="#2b1b10"/></svg></span>`;
 function fachadaHTML(titulo, sub, cuerpo) {
@@ -438,6 +472,7 @@ function fachadaHTML(titulo, sub, cuerpo) {
     <div class="letrero"><div class="marca">PROTECH <span>Resto</span></div><div class="lema">Café · Pastelería · Cocina</div></div>
     <div class="vitrina"><div class="vitrina-arte">${TAZA_SVG}<p>Pedidos, comandas y caja de tu cafetería, recién hechos.</p></div>
     <div class="login"><div class="card"><div><div class="carta-t">${titulo}</div>${sub ? `<div class="carta-s">${sub}</div>` : ''}</div>${cuerpo}</div></div></div>
+    <div class="mostrador">${MOSTRADOR_SVG}</div>
     <div class="fachada-pie">Protech · Carlos Oporto, Ingeniero de Software · Melipilla</div></div>`;
 }
 function loginHTML() {
@@ -467,7 +502,7 @@ function shell(inner) {
   const tabs = todas.filter(t => misTabs().includes(t[0])).map(([k, n]) => tabBloqueada(k) ? [k, '🔒 ' + n] : [k, n]);
   if (S.admin) tabs.push(['admin', 'Admin Protech']);
   return `<header><div>${LOGO_TAZA}<div><b>${esc(L().name)}</b><small>Protech Resto</small></div></div>
-    <nav>${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-act="tab" data-v="${k}">${n}</button>`).join('')}</nav>
+    <nav>${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-act="tab" data-v="${k}">${TAB_ICO[k] || ''}${n}</button>`).join('')}</nav>
     <button class="btn-line" style="padding:6px 12px" data-act="sonido">Sonido: ${SNDL[SND]}${SND !== 'off' && !(AC && AC.state === 'running') ? ' (toca para activar)' : ''}</button>
     ${rolesOn() ? `<button class="btn-line" style="padding:6px 12px" data-act="cambiar">${esc(S.rol === 'ingeniero' ? 'Carlos Oporto · Ingeniero' : S.rol === 'admin' ? 'Administradora' : S.rol === 'cocina' ? (S.quien && S.quien !== 'Cocina' ? 'Cocina · ' + S.quien : 'Cocina') : S.quien)} · cambiar</button>` : ''}
     <button class="btn-line" style="padding:6px 12px" data-act="logout">Salir</button></header><main>${vigHTML()}${S.rol === 'cocina' && SND !== 'off' && !(AC && AC.state === 'running') ? '<button class="btn" style="width:100%;margin-bottom:12px;padding:14px;font-size:1.1rem" data-act="activarsonido">🔔 Toca aquí para activar el sonido de las comandas</button>' : ''}${inner}</main>${robiHTML()}`;
