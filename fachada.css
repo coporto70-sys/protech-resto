@@ -66,3 +66,19 @@ html.mg header::after,html.hw header::after{display:none}
 nav button{white-space:nowrap}
 @media (max-width:820px){.vitrina{gap:30px}.letrero .lema{letter-spacing:.18em;font-size:.7rem}.letrero .lema::before,.letrero .lema::after{width:18px}}
 @media (max-width:420px){.quien-grid .mesa{width:calc(50% - 7px)!important}}
+
+/* ---------- Íconos de pestañas (dorados, blancos en la pestaña activa) ---------- */
+nav button{display:inline-flex;align-items:center;gap:7px}
+.tab-ico{display:inline-flex;flex:none;color:var(--gold)}
+.tab-ico svg{width:18px;height:18px}
+nav button:hover .tab-ico{color:var(--gold-l)}
+nav button.on .tab-ico{color:#fff}
+
+/* ---------- Mostrador con vitrina al pie de la pantalla de inicio ---------- */
+.mostrador{position:relative;height:120px;margin-top:4px;overflow:hidden}
+.mostrador svg{display:block;width:100%;height:100%}
+.mostrador::after{content:"";position:absolute;left:0;right:0;bottom:0;height:16px;background:linear-gradient(180deg,#7a4b26,#4a2b11);box-shadow:inset 0 2px 0 rgba(255,255,255,.12)}
+.mostrador+.fachada-pie{background:linear-gradient(180deg,#4a2b11,#2b1b10);color:var(--gold-l);padding-top:10px}
+.fachada{overflow-x:clip}.vitrina-arte{position:relative}
+.vitrina-arte::before{content:"";position:absolute;inset:-10% -10% 10%;background:radial-gradient(circle at 50% 45%,rgba(201,162,74,.28),transparent 62%);z-index:-1}
+@media (max-width:820px){.mostrador{height:84px}}
