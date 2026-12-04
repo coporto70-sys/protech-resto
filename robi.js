@@ -82,7 +82,7 @@
     if (k.escribio && !k.hayD) pasos.push({ tono: 'aviso', txt: 'Falta anotar el sencillo que dejas en la caja: es el que recibirá el turno siguiente.' });
     if (k.escribio && k.tj == null) pasos.push({ tono: 'aviso', txt: 'Falta anotar el total de tarjetas del terminal (escribe 0 si no hubo).' });
     if (k.escribio && k.tr == null) pasos.push({ tono: 'aviso', txt: 'Falta anotar las transferencias recibidas (escribe 0 si no hubo).' });
-    if (!k.escribio) pasos.push({ tono: 'aviso', txt: 'Ahora cuenta el efectivo de la caja' + (r.esp != null ? '. Debe haber ' + $(r.esp) : '') + '.' });
+    if (!k.escribio) pasos.push({ tono: 'aviso', txt: 'Ahora cuenta el efectivo de la caja y anota el total del terminal de tarjetas tal como lo marca el comprobante. El monto que debería haber lo verás después de tocar "Ya conté".' });
 
     const mal = pasos.find(p => p.tono === 'mal');
     if (mal) return { tono: 'mal', paso: 'Cierre de caja', txt: mal.txt + ' Cuando termines, escribe una observación para explicar la diferencia.' };
@@ -237,15 +237,17 @@
   const cant = (arr, mesa, n, ahora, ant) => (arr || []).filter(x => x.mesa === mesa && ahora - x.t < ant).reduce((s, x) => s + (x.items || []).filter(i => i.n === n).reduce((u, i) => u + (+i.q || 0), 0), 0);
   function duplicados(cuentas, ahora, ventanaMs, antiguedadMs, comandas) {
     const v = ventanaMs || 180000, ant = antiguedadMs || 12 * 3600000, out = [];
-    const cu = (cuentas || []).filter(c => c && c.mesa > 0 && ahora - c.t < ant).sort((a, b) => a.t - b.t);
+    /* Mostrador (mesa 0) también se revisa: no tiene comandas, así que se avisa con gravedad media para que la caja lo confirme con el voucher. */
+    const cu = (cuentas || []).filter(c => c && c.mesa >= 0 && ahora - c.t < ant).sort((a, b) => a.t - b.t);
     for (let i = 0; i < cu.length; i++) {
       const b = cu[i];
       const a = cu.slice(0, i).reverse().find(x => x.mesa === b.mesa && x.total === b.total && x.metodo === b.metodo && (x.garzon || '') === (b.garzon || '') && firma(x.items) === firma(b.items) && b.t - x.t < v);
       if (!a) continue;
-      if (comandas && !(b.items || []).some(i => cant(comandas, b.mesa, i.n, ahora, ant) < cant(cuentas.filter(x => x.id !== b.id && x.t <= b.t), b.mesa, i.n, ahora, ant) + (+i.q || 0))) continue;
+      if (b.mesa > 0 && comandas && !(b.items || []).some(i => cant(comandas, b.mesa, i.n, ahora, ant) < cant(cuentas.filter(x => x.id !== b.id && x.t <= b.t), b.mesa, i.n, ahora, ant) + (+i.q || 0))) continue;
       const seg = Math.round((b.t - a.t) / 1000);
-      out.push({ id: 'dup-' + b.id, gravedad: 'alta', titulo: 'Posible cobro repetido: mesa ' + b.mesa,
-        detalle: 'La mesa ' + b.mesa + (b.garzon ? ' (' + b.garzon + ')' : '') + ' se cobró dos veces con el mismo monto, ' + $(b.total) + ' en ' + String(b.metodo || '').toLowerCase() + ', con solo ' + seg + (seg === 1 ? ' segundo' : ' segundos') + ' de diferencia.',
+      const mos = b.mesa === 0;
+      out.push({ id: 'dup-' + b.id, gravedad: mos ? 'media' : 'alta', titulo: 'Posible cobro repetido: ' + (mos ? 'mostrador' : 'mesa ' + b.mesa),
+        detalle: (mos ? 'En el mostrador' : 'La mesa ' + b.mesa) + (b.garzon ? ' (' + b.garzon + ')' : '') + (mos ? ' se registró dos veces' : ' se cobró dos veces') + ' con el mismo monto, ' + $(b.total) + ' en ' + String(b.metodo || '').toLowerCase() + ', con solo ' + seg + (seg === 1 ? ' segundo' : ' segundos') + ' de diferencia.',
         revisar: 'Pregunta si el cliente pagó una sola vez o dos. Si fue una sola, avisa a Protech para anular el cobro repetido antes de cerrar la caja.', fase: 'en vivo' });
     }
     return out;

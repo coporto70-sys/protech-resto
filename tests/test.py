@@ -328,11 +328,14 @@ def K7(pg):
     pg.on('dialog',lambda x:x.accept('Efectivo' if 'Forma de pago correcta' in x.message else 'Garzona marcó tarjeta y pagaron en efectivo') if x.type=='prompt' else x.accept())
     nav_caja(pg)
     check('K7: la administradora ve el cobro y el botón Corregir forma de pago', pg.locator('[data-act="cmetodo"]').count()==1 and 'Cobros del turno' in pg.inner_text('#app'))
+    pg.evaluate("S.cVer=null;render()"); pg.wait_for_timeout(200); _t=pg.inner_text('#app')
+    check('CIEGO: con la caja abierta la administradora no ve tarjeta ni efectivo que debe haber', 'Conteo ciego' in _t and 'Efectivo que debe haber en caja' not in _t)
     pg.click('[data-act="cmetodo"]'); pg.wait_for_timeout(700)
     c=pg.evaluate('window.__DB.resto_cuentas[0]')
     check('K7: el cobro pasa a Efectivo con quién y por qué', c['metodo']=='Efectivo' and c.get('metodo_editado_motivo')=='Garzona marcó tarjeta y pagaron en efectivo' and c.get('metodo_editado_por')=='Administradora' and c['total']==20000)
     pg.evaluate("window.__DB.resto_cuentas[0].metodo_original='Tarjeta'")  # lo hace el trigger de la base real
     pg.evaluate("(async()=>{await cargar();render();})()"); pg.wait_for_timeout(400)
+    pg.evaluate("S.cVer=D.turno&&D.turno.id;render()"); pg.wait_for_timeout(200)  # conteo ciego: ver cifras tras 'Ya conté'
     t=pg.inner_text('#app')
     check('K7: se ve la corrección y el efectivo esperado sube', 'Corregido por Administradora: era Tarjeta' in t and '$120.000' in t)
 e=run({'email':'u','role':'','db':db_cobro_mal()},K7,LS_ADM2); print('ERR K7',e)
@@ -676,6 +679,7 @@ def R1(pg):
     pg.fill('#r-monto','30000'); pg.fill('#r-mot','Depósito al banco'); pg.click('[data-act="retiro"]'); pg.wait_for_timeout(700)
     g=pg.evaluate('window.__DB.resto_gastos')
     check('R1: el retiro queda registrado como movimiento de caja', len(g)==1 and g[0]['tipo']=='Retiro' and g[0]['monto']==30000 and g[0]['detalle']=='Depósito al banco')
+    pg.evaluate("S.cVer=D.turno&&D.turno.id;render()"); pg.wait_for_timeout(200)  # conteo ciego: ver cifras tras 'Ya conté'
     t=pg.inner_text('#app')
     check('R1: se muestra el total retirado', 'Total retirado en el turno' in t and '$30.000' in t)
     check('R1: el efectivo esperado descuenta el retiro', 'Retiros de la administradora' in t and 'Sistema $70.000' not in t and '$70.000' in t)
@@ -721,6 +725,7 @@ def CORTE(pg):
     opts=pg.eval_on_selector_all('#c-corte option','o=>o.map(x=>x.value)')
     check('CORTE: ofrece cerrar hasta el día de ayer', len(opts)==2 and opts[0]=='' and opts[1]!='')
     pg.select_option('#c-corte',opts[1]); pg.wait_for_timeout(300)
+    pg.evaluate("S.cVer=D.turno&&D.turno.id;render()"); pg.wait_for_timeout(200)  # conteo ciego: ver cifras tras 'Ya conté'
     t=pg.inner_text('#app'); st=pg.inner_text('.stats')
     check('CORTE: con corte solo cuenta lo de ayer (2 cuentas, $30.000)', '2' in st and '$30.000' in st and '$7.000' not in t)
     check('CORTE: efectivo esperado hasta el corte = 100.000 + 10.000 - 2.000', 'Debe haber $108.000' in t or '$108.000' in t)
@@ -871,6 +876,7 @@ def MX1(pg):
     c=pg.evaluate('window.__DB.resto_cuentas')
     check('MX: se guarda como Mixto con la parte en efectivo', len(c)==1 and c[0]['metodo']=='Mixto' and c[0]['pago_efec']==2000 and c[0]['total']==5000)
     nav_caja(pg); pg.wait_for_timeout(400)
+    pg.evaluate("S.cVer=D.turno&&D.turno.id;render()"); pg.wait_for_timeout(200)  # conteo ciego: ver cifras tras 'Ya conté'
     t=pg.inner_text('#app')
     check('MX: la caja reparte el cobro entre efectivo y tarjeta', 'Efectivo\n$2.000' in t.replace(' ','\n').replace('\n\n','\n') or ('$2.000' in t and '$3.000' in t))
     check('MX: el efectivo esperado suma solo la parte en efectivo', '$52.000' in t)
@@ -906,6 +912,7 @@ def TT1(pg):
     check('TT: el saldo se cobra como venta en efectivo', len(cu)==1 and cu[0]['total']==25000 and cu[0]['metodo']=='Efectivo' and cu[0]['turno_id']=='T1')
     check('TT: la torta queda retirada', tr['estado']=='retirada' and tr['cuenta_id']==cu[0]['id'])
     nav_caja(pg); pg.wait_for_timeout(400)
+    pg.evaluate("S.cVer=D.turno&&D.turno.id;render()"); pg.wait_for_timeout(200)  # conteo ciego: ver cifras tras 'Ya conté'
     x=pg.inner_text('#app')
     check('TT: la caja suma abonos y saldo (efectivo $50.000+$10.000+$25.000)', '$85.000' in x and 'Incluye $15.000 en abonos de tortas' in x)
 e=run({'email':'u','role':'','db':tt_db()},TT1,LS_ADM); print('ERR TT1',e)
@@ -933,6 +940,7 @@ def TT2(pg):
     cu=pg.evaluate('window.__DB.resto_cuentas')
     check('TT2: el saldo queda como cobro mixto', len(cu)==1 and cu[0]['metodo']=='Mixto' and cu[0]['pago_efec']==10000 and cu[0]['total']==30000)
     nav_caja(pg); pg.wait_for_timeout(400)
+    pg.evaluate("S.cVer=D.turno&&D.turno.id;render()"); pg.wait_for_timeout(200)  # conteo ciego: ver cifras tras 'Ya conté'
     x=pg.inner_text('#app')
     check('TT2: la caja reparte abono y saldo (efectivo $64.000 esperado)', '$64.000' in x and 'Incluye $10.000 en abonos de tortas' in x)
 e=run({'email':'u','role':'','db':tt_db()},TT2,LS_ADM); print('ERR TT2',e)

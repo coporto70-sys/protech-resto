@@ -54,7 +54,7 @@ test('cobros repetidos: detecta el mismo cobro de una mesa en menos de 3 minutos
   assert.equal(duplicados([c('a', 0), c('b', 47000, { metodo: 'Efectivo' })], t0 + 60000).length, 0);
   assert.equal(duplicados([c('a', 0), c('b', 47000, { total: 5000 })], t0 + 60000).length, 0);
   assert.equal(duplicados([c('a', 0), c('b', 47000, { items: [{ n: 'Té', q: 1 }] })], t0 + 60000).length, 0);
-  assert.equal(duplicados([c('a', 0, { mesa: 0 }), c('b', 47000, { mesa: 0 })], t0 + 60000).length, 0);
+  { const m = duplicados([c('a', 0, { mesa: 0 }), c('b', 47000, { mesa: 0 })], t0 + 60000); assert.equal(m.length, 1); assert.equal(m[0].gravedad, 'media'); assert.match(m[0].titulo, /mostrador/); }
   assert.equal(duplicados([c('a', 0), c('b', 200000)], t0 + 300000).length, 0);
   // cobros viejos (más de 12 horas) no suenan
   assert.equal(duplicados([c('a', 0), c('b', 47000)], t0 + 13 * 3600000).length, 0);
