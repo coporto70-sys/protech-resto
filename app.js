@@ -2193,7 +2193,11 @@ document.addEventListener('click', async e => {
       else if (a === 'mospagar') {
         const sel = L().menu.filter(i => S.cart[i.id]), sub = sel.reduce((a, i) => a + i.p * S.cart[i.id], 0);
         const yaMesa = sub > 0 ? mesaYaCobrada(sel.map(i => ({ n: i.n, q: S.cart[i.id] }))) : null;
-        if (yaMesa && !confirm('¡Atención! Estos mismos productos ya se cobraron en la Mesa ' + yaMesa.mesa + ' (' + money(yaMesa.total) + ', hace ' + Math.max(1, Math.round((Date.now() - yaMesa.t) / 60000)) + ' min).\n\nSi es el mismo cliente, NO lo cobres de nuevo.\n\n¿Es otra venta distinta y quieres cobrarla igual?')) { S.lastErr = true; }
+        /* Mostrador repetido: la misma venta (mismos productos y cantidades) ya se cobró por mostrador hace menos de 3 minutos → pedir confirmación explícita */
+        const firmaM = its => its.map(i => i.n + '×' + i.q).sort().join('|'), fNueva = firmaM(sel.map(i => ({ n: i.n, q: S.cart[i.id] })));
+        const yaMos = !yaMesa && sub > 0 ? D.cuentas.filter(c => c.mesa === 0 && Date.now() - c.t < 180000 && firmaM(c.items || []) === fNueva).sort((a, b) => b.t - a.t)[0] : null;
+        if (yaMos && !confirm('¡Atención! Esta misma venta (' + sel.map(i => S.cart[i.id] + ' × ' + i.n).join(', ') + ') ya se cobró por mostrador hace ' + Math.max(1, Math.round((Date.now() - yaMos.t) / 1000)) + ' segundos (' + money(yaMos.total + (yaMos.propina || 0) + (yaMos.pt || 0)) + ', ' + String(yaMos.metodo || '').toLowerCase() + ').\n\nSi es el mismo cliente, NO la cobres de nuevo: revisa la máquina de tarjetas.\n\n¿Es otro cliente y quieres cobrarla igual?')) { S.lastErr = true; }
+        else if (yaMesa && !confirm('¡Atención! Estos mismos productos ya se cobraron en la Mesa ' + yaMesa.mesa + ' (' + money(yaMesa.total) + ', hace ' + Math.max(1, Math.round((Date.now() - yaMesa.t) / 60000)) + ' min).\n\nSi es el mismo cliente, NO lo cobres de nuevo.\n\n¿Es otra venta distinta y quieres cobrarla igual?')) { S.lastErr = true; }
         else if (sub > 0 && cajaAbierta()) {
           const pe = Math.max(0, Math.round(+S.pe || 0)), pt = conTarjeta() ? Math.max(0, Math.round(+S.pt || 0)) : 0;
           await ensureSes();
