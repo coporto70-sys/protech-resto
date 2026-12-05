@@ -504,9 +504,32 @@ function shell(inner) {
   if (S.admin) tabs.push(['admin', 'Admin Protech']);
   return `<header><div>${LOGO_TAZA}<div><b>${esc(L().name)}</b><small>Protech Resto</small></div></div>
     <nav>${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-act="tab" data-v="${k}">${TAB_ICO[k] || ''}${n}</button>`).join('')}</nav>
-    <button class="btn-line" style="padding:6px 12px" data-act="sonido">Sonido: ${SNDL[SND]}${SND !== 'off' && !(AC && AC.state === 'running') ? ' (toca para activar)' : ''}</button>
-    ${rolesOn() ? `<button class="btn-line" style="padding:6px 12px" data-act="cambiar">${esc(S.rol === 'ingeniero' ? 'Carlos Oporto · Ingeniero' : S.rol === 'admin' ? 'Administradora' : S.rol === 'cocina' ? (S.quien && S.quien !== 'Cocina' ? 'Cocina · ' + S.quien : 'Cocina') : S.quien)} · cambiar</button>` : ''}
-    <button class="btn-line" style="padding:6px 12px" data-act="logout">Salir</button></header><main>${vigHTML()}${S.rol === 'cocina' && SND !== 'off' && !(AC && AC.state === 'running') ? '<button class="btn" style="width:100%;margin-bottom:12px;padding:14px;font-size:1.1rem" data-act="activarsonido">🔔 Toca aquí para activar el sonido de las comandas</button>' : ''}${inner}</main>${robiHTML()}`;
+    <div class="hbtns"><button class="btn-line hbtn${SND !== 'off' && !(AC && AC.state === 'running') ? ' hbtn-av' : ''}" data-act="sonido" aria-label="Sonido: ${SNDL[SND]}" title="Sonido: ${SNDL[SND]}"><i class="hi">${SND === 'off' ? '🔕' : '🔔'}</i><span class="hl">Sonido: ${SNDL[SND]}${SND !== 'off' && !(AC && AC.state === 'running') ? ' (toca para activar)' : ''}</span></button>
+    ${rolesOn() ? `<button class="btn-line hbtn" data-act="cambiar" aria-label="Cambiar usuario" title="Cambiar usuario"><i class="hi">👤</i><span class="hl">${esc(quienCorto())} · cambiar</span></button>` : ''}
+    <button class="btn-line hbtn" data-act="logout" aria-label="Salir" title="Salir"><i class="hi">⏻</i><span class="hl">Salir</span></button></div></header><main>${vigHTML()}${S.rol === 'cocina' && SND !== 'off' && !(AC && AC.state === 'running') ? '<button class="btn" style="width:100%;margin-bottom:12px;padding:14px;font-size:1.1rem" data-act="activarsonido">🔔 Toca aquí para activar el sonido de las comandas</button>' : ''}${inner}</main>${bnavHTML(tabs)}${robiHTML()}`;
+}
+const quienCorto = () => S.rol === 'ingeniero' ? 'Carlos Oporto · Ingeniero' : S.rol === 'admin' ? 'Administradora' : S.rol === 'cocina' ? (S.quien && S.quien !== 'Cocina' ? 'Cocina · ' + S.quien : 'Cocina') : (S.quien || '');
+/* ---------- Navegación en celular: barra inferior con las pestañas principales + "Más" ----------
+   En pantallas chicas la barra de arriba se oculta y las pestañas quedan abajo, al alcance del pulgar.
+   Si hay más de 5 pestañas, se muestran 4 (Mesas, Cocina, Caja, Inventario…) y el resto va en "Más". */
+const TAB_CORTO = { cafe: 'Cafetería', resv: 'Reservas', turno: 'Caja', caja: 'Ventas', tortas: 'Tortas', inv: 'Inventario', prod: 'Producción', abast: 'Compras', garz: 'Garzones', coms: 'Comandas', carta: 'Carta', bit: 'Registro', admin: 'Protech' };
+function bnavHTML(tabs) {
+  if (tabs.length < 2) return '';
+  const ks = tabs.map(t => t[0]), info = {};
+  tabs.forEach(([k, n]) => { info[k] = { n: n.replace(/^🔒 /, '').replace(/ ⚠\d*$/, ''), lock: n.startsWith('🔒'), av: / ⚠\d*$/.test(n) }; });
+  const pref = ['mesas', 'cocina', 'turno', 'inv', 'cafe', 'caja'];
+  let prim = ks;
+  if (ks.length > 5) {
+    prim = [...pref.filter(k => ks.includes(k) && !info[k].lock), ...ks.filter(k => !pref.includes(k) && !info[k].lock), ...ks.filter(k => info[k].lock)].slice(0, 4);
+    if (ks.includes(S.view) && !prim.includes(S.view)) prim[3] = S.view;
+    prim = ks.filter(k => prim.includes(k));
+  }
+  const resto = ks.filter(k => !prim.includes(k));
+  const btn = k => `<button class="bnav-b${S.view === k ? ' on' : ''}" data-act="btab" data-v="${k}" aria-label="${esc(info[k].n)}">${TAB_ICO[k] || ''}<span>${esc(TAB_CORTO[k] || info[k].n)}</span>${info[k].av ? '<i class="bnav-dot"></i>' : ''}${info[k].lock ? '<i class="bnav-lk">🔒</i>' : ''}</button>`;
+  const mas = resto.length ? `<button class="bnav-b${S.navMas ? ' on' : ''}" data-act="navmas" aria-label="Más pestañas" aria-expanded="${S.navMas ? 'true' : 'false'}"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></span><span>Más</span>${resto.some(k => info[k].av) ? '<i class="bnav-dot"></i>' : ''}</button>` : '';
+  const hoja = S.navMas && resto.length ? `<div class="bsheet"><div class="bsheet-bg" data-act="navmas"></div><div class="bsheet-in" role="dialog" aria-label="Todas las pestañas"><div class="bsheet-h"><b>Todas las pestañas</b><button class="btn-line" data-act="navmas">Cerrar ✕</button></div>
+    <div class="bsheet-g">${ks.map(k => `<button class="bsheet-b${S.view === k ? ' on' : ''}" data-act="btab" data-v="${k}">${TAB_ICO[k] || ''}<span>${esc(info[k].n)}</span>${info[k].av ? '<i class="bnav-dot"></i>' : ''}${info[k].lock ? '<i class="bnav-lk">🔒</i>' : ''}</button>`).join('')}</div></div></div>` : '';
+  return `${hoja}<div class="bnav" style="--n:${prim.length + (resto.length ? 1 : 0)}">${prim.map(btn).join('')}${mas}</div>`;
 }
 function mesasHTML() {
   if (S.mesa !== null && !puedeVerMesa(S.mesa)) S.mesa = null;
@@ -2060,7 +2083,8 @@ document.addEventListener('click', async e => {
     if (a === 'logout') { S.saliendo = true; EX = null; EXA = null; await endSes(); if (RTOK) { try { await sb.rpc('resto_logout'); } catch (e) {} } S.rol = null; S.quien = ''; S.qk = null; olvidarRol(); if (rt) { sb.removeChannel(rt); rt = null; } if (rt2) { sb.removeChannel(rt2); rt2 = null; } await sb.auth.signOut(); S.user = null; D = null; S.mesa = null; S.admin = false; S.av = { locales: [], cargado: false, msg: '', err: '' }; S.saliendo = false; render(); return; }
     if (a === 'rec') { S.rc = d.v; render(); return; }
     if (a === 'activarsonido') { ctx(); sonarListo(); pantalla(); setTimeout(render, 400); return; }
-    if (a === 'tab') { S.view = d.v; S.mesa = null; if (d.v === 'garz') S.rp = null; if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
+    if (a === 'navmas') { S.navMas = !S.navMas; render(); return; }
+    if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') S.rp = null; if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
     else if (a === 'mesa') { S.an = null; S.anp = null; delete S.f['bus-mos']; S.mesa = +d.n; S.cart = {}; S.note = ''; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'volver') { S.an = null; S.anp = null; delete S.f['bus-mos']; if (S.back) { S.view = S.back; S.back = null; } S.mesa = null; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'inc') { const it = L().menu.find(x => x.id === d.id); if (!(it && it.s != null && (S.cart[d.id] || 0) >= it.s)) S.cart[d.id] = (S.cart[d.id] || 0) + 1; }

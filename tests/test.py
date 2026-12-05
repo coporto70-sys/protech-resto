@@ -32,9 +32,9 @@ def base_db(chat=True):
 results=[]
 def check(name,cond):
     results.append((name,bool(cond))); print(('PASS ' if cond else 'FAIL ')+name)
-def run(scen, fn, ls=''):
+def run(scen, fn, ls='', vp=None):
     with sync_playwright() as p:
-        b=p.chromium.launch(); pg=b.new_page(viewport={'width':1200,'height':800})
+        b=p.chromium.launch(); pg=b.new_page(viewport=vp or {'width':1200,'height':800})
         errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.on('console',lambda m: errs.append(m.text) if m.type=='error' else None)
         pg.add_init_script('window.__SCEN='+json.dumps(scen)+';'+stub+';'+ls)
@@ -1220,5 +1220,34 @@ def CL5(pg):
     pg.click('.zoom button.btn'); pg.wait_for_timeout(200)
     check('CL5: desde la foto se puede agregar al pedido y se cierra', pg.locator('.zoom').count()==0 and 'Ver mi pedido (1)' in pg.inner_text('.bar'))
 e=run_pedir_menu(CL5); print('ERR CL5',e)
+
+# --- MV: navegación en celular (barra inferior + "Más")
+CEL={'width':390,'height':844}
+def MV1(pg):
+    check('MV1: en celular la barra de arriba se oculta', not pg.locator('header nav').is_visible())
+    check('MV1: aparece la barra inferior con 4 pestañas + Más', pg.locator('.bnav').is_visible() and pg.locator('.bnav .bnav-b').count()==5 and 'Más' in pg.inner_text('.bnav'))
+    t=pg.inner_text('.bnav')
+    check('MV1: Mesas, Cocina, Caja e Inventario a un toque', all(x in t for x in ['Mesas','Cocina','Caja','Inventario']))
+    hh=pg.evaluate("document.querySelector('header').getBoundingClientRect().height")
+    check('MV1: el encabezado ocupa una sola fila', hh < 70)
+    pg.click('.bnav [data-act="btab"][data-v="cocina"]'); pg.wait_for_timeout(300)
+    check('MV1: tocar Cocina abajo cambia de pestaña', pg.locator('.bnav [data-v="cocina"].on').count()==1)
+    pg.click('.bnav [data-act="btab"][data-v="inv"]'); pg.wait_for_timeout(300)
+    check('MV1: tocar Inventario abajo cambia de pestaña', pg.locator('.bnav [data-v="inv"].on').count()==1)
+    pg.click('.bnav [data-act="navmas"]'); pg.wait_for_timeout(300)
+    check('MV1: "Más" abre todas las pestañas', pg.locator('.bsheet').is_visible() and pg.locator('.bsheet-b').count()>=10)
+    pg.click('.bsheet [data-act="btab"][data-v="garz"]'); pg.wait_for_timeout(300)
+    check('MV1: elegir en "Más" cambia de pestaña y cierra la hoja', pg.locator('.bsheet').count()==0 and pg.locator('.bnav [data-v="garz"].on').count()==1)
+    pg.click('.bnav [data-act="navmas"]'); pg.wait_for_timeout(200); pg.click('.bsheet-bg', position={'x':20,'y':20}); pg.wait_for_timeout(200)
+    check('MV1: tocar fuera cierra "Más"', pg.locator('.bsheet').count()==0)
+e=run({'email':'u','role':'','db':db_roles()},MV1,LS_ADM,CEL); print('ERR MV1',e)
+def MV2(pg):
+    check('MV2: garzón con una sola pestaña no ve barra inferior', pg.locator('.bnav').count()==0)
+    check('MV2: el garzón sigue teniendo Cambiar y Salir', pg.locator('[data-act="cambiar"]').is_visible() and pg.locator('[data-act="logout"]').is_visible())
+d_mv2=db_roles(); d_mv2['resto_garzones'][0]['caja']=False
+e=run({'email':'u','role':'','db':d_mv2},MV2,LS_ANA,CEL); print('ERR MV2',e)
+def MV3(pg):
+    check('MV3: en PC no hay barra inferior y sí la de arriba', not pg.locator('.bnav').is_visible() and pg.locator('header nav').is_visible())
+e=run({'email':'u','role':'','db':db_roles()},MV3,LS_ADM); print('ERR MV3',e)
 
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)
