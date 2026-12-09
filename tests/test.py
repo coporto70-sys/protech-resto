@@ -40,8 +40,18 @@ def run(scen, fn, ls='', vp=None):
         pg.add_init_script('window.__SCEN='+json.dumps(scen)+';'+stub+';'+ls)
         pg.route('**/@supabase/supabase-js@2',lambda r:r.fulfill(body='/*stub*/',content_type='application/javascript'))
         pg.route('**/functions/v1/admin-resto',lambda r:r.fulfill(json={'locales':[{'id':'L1','nombre':'Super Pastel','mesas':8,'usuarios':[{'email':'dueno@sp.cl','confirmado':True},{'email':'nuevo@sp.cl','confirmado':False}]},{'id':'L2','nombre':'Café Valeria','mesas':5,'usuarios':[]}]}))
+        pg.route('**/functions/v1/resto-robi',lambda r:robi_fn(r,scen))
         pg.goto('http://127.0.0.1:'+str(PORT)+'/index.html'); pg.wait_for_timeout(800)
         fn(pg); b.close(); return errs
+ROBI_REQ=[]
+def robi_fn(r,scen):
+    # Simula la función resto-robi: sin 'robi' en el escenario responde como si no hubiera IA (Robi usa la guía fija)
+    try: body=json.loads(r.request.post_data or '{}')
+    except Exception: body={}
+    ROBI_REQ.append({'body':body,'rol':r.request.headers.get('x-rol-token','')})
+    if scen.get('robi')!='sim': return r.fulfill(status=503,json={'error':'sin_clave'})
+    q=body.get('messages',[{}])[-1].get('content','')
+    r.fulfill(json={'texto':'IA Robi: revisé "'+q[:40]+'". Hay un cobro repetido en el mostrador; dejé la propuesta para autorizar.','acciones':[],'datos':True})
 
 # --- A: cliente
 def A(pg):
@@ -1249,5 +1259,43 @@ e=run({'email':'u','role':'','db':d_mv2},MV2,LS_ANA,CEL); print('ERR MV2',e)
 def MV3(pg):
     check('MV3: en PC no hay barra inferior y sí la de arriba', not pg.locator('.bnav').is_visible() and pg.locator('header nav').is_visible())
 e=run({'email':'u','role':'','db':db_roles()},MV3,LS_ADM); print('ERR MV3',e)
+
+# --- RB: Robi con IA y propuestas con autorización (044)
+def db_robi():
+    d=db_roles(); d['resto_turnos']=[{'id':'T1','local_id':'L1','abierto_por':'Administradora','abierto_at':iso(120),'monto_inicial':10000,'cerrado_at':None}]
+    d['resto_cuentas']=[{'id':'q1','local_id':'L1','mesa':0,'total':4500,'propina':0,'metodo':'Tarjeta','garzon':'','items':[{'n':'Café','q':1}],'turno_id':'T1','cobrado_por':'Ana','created_at':iso(40)},
+                        {'id':'q2','local_id':'L1','mesa':0,'total':4500,'propina':0,'metodo':'Tarjeta','garzon':'','items':[{'n':'Café','q':1}],'turno_id':'T1','cobrado_por':'Ana','created_at':iso(37)}]
+    d['resto_robi_acciones']=[{'id':'A1','local_id':'L1','tipo':'anular_cobro','params':{'cuenta_id':'q2'},'titulo':'Anular cobro repetido: Mostrador, tarjeta $4.500','motivo':'Mismo monto y producto 3 minutos después','pedido_por':'Administradora','estado':'pendiente','created_at':iso(5)}]
+    return d
+def RI1(pg):
+    pg.wait_for_timeout(1500)
+    t=pg.inner_text('#robi').lower()
+    check('RI1: con una propuesta pendiente el globo se abre solo para la administradora', pg.locator('#robi.min').count()==0 and 'esperando autorización' in t and 'anular cobro repetido' in t)
+    check('RI1: la administración ve el botón "Revisar la caja con Robi"', pg.locator('[data-act="robi-revisar"]').count()==1)
+    pg.click('[data-act="robi-revisar"]'); pg.wait_for_timeout(500)
+    t=pg.inner_text('#robi-b').lower()
+    check('RI1: Robi responde con la IA', 'ia robi' in t and 'robi responde' in t)
+    check('RI1: la pregunta va con el token del rol', any(x['rol']=='T' for x in ROBI_REQ))
+    dl=[]; pg.on('dialog',lambda d:(dl.append(d.message),d.accept()))
+    pg.click('[data-act="robi-aut"][data-id="A1"]'); pg.wait_for_timeout(300)
+    check('RI1: sin PIN no autoriza', any('PIN' in m for m in dl) and pg.evaluate("window.__DB.resto_cuentas.length")==2)
+    pg.fill('#robi-pin-A1','0000'); pg.click('[data-act="robi-aut"][data-id="A1"]'); pg.wait_for_timeout(400)
+    check('RI1: con PIN equivocado no se aplica', any('PIN incorrecto' in m for m in dl) and pg.evaluate("window.__DB.resto_cuentas.length")==2)
+    pg.fill('#robi-pin-A1','9999'); pg.click('[data-act="robi-aut"][data-id="A1"]'); pg.wait_for_timeout(600)
+    check('RI1: con el PIN de la administradora se anula el cobro repetido', pg.evaluate("window.__DB.resto_cuentas.length")==1 and pg.evaluate("window.__DB.resto_robi_acciones[0].estado")=='ejecutada')
+    check('RI1: la propuesta desaparece del globo', 'esperando autorización' not in pg.inner_text('#robi').lower())
+e=run({'email':'u','role':'','db':db_robi(),'robi':'sim'},RI1,LS_ADM); print('ERR RI1',e)
+def RI2(pg):
+    pg.wait_for_timeout(1000); pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
+    t=pg.inner_text('#robi').lower()
+    check('RI2: un garzón sin caja no ve "Revisar la caja"', pg.locator('[data-act="robi-revisar"]').count()==0)
+    check('RI2: la propuesta se ve, pero solo se aprueba con PIN', 'esperando autorización' in t and pg.locator('#robi-pin-A1').count()==1)
+    pg.fill('#robi-in','¿Cómo cobro una mesa?'); pg.click('[data-act="robi-preg"]'); pg.wait_for_timeout(500)
+    check('RI2: sin IA disponible, Robi responde con la guía fija', 'vuelto' in pg.inner_text('#robi-b'))
+d_rb2=db_robi(); d_rb2['resto_garzones'][0]['caja']=False
+e=run({'email':'u','role':'','db':d_rb2},RI2,LS_ANA); print('ERR RI2',e)
+def RI3(pg):
+    check('RI3: sin la tabla de propuestas (sin migración 044) todo sigue funcionando', pg.locator('#robi').count()==1 and 'esperando autorización' not in pg.inner_text('#robi').lower())
+e=run({'email':'u','role':'','db':db_robi(),'missing':['resto_robi_acciones']},RI3,LS_ADM); print('ERR RI3',e)
 
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

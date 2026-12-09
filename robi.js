@@ -1,7 +1,7 @@
 /* Protech Resto · Robi, el robot guía de caja
    Acompaña a quien abre y cierra la caja: dice qué hacer ahora y avisa, con cariño, si algo no cuadra.
-   Los textos y las cifras salen SOLO de reglas fijas (nunca de una IA), igual que los avisos de control de caja.
-   Es solo una guía: no guarda, no corrige ni mueve dinero. La voz usa la voz del propio dispositivo (speechSynthesis). */
+   Los mensajes guía de este archivo salen SOLO de reglas fijas. Las preguntas libres las responde la IA (función resto-robi),
+   que puede proponer soluciones, pero nada se aplica sin el PIN de la administradora o la clave del ingeniero. La voz usa la voz del propio dispositivo (speechSynthesis). */
 (function (root) {
   const $ = n => '$' + Math.round(n).toLocaleString('es-CL');
   const dif = (d, que) => (d > 0 ? 'sobran ' : 'faltan ') + $(Math.abs(d)) + (que ? ' ' + que : '');

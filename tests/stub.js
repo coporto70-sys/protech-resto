@@ -54,6 +54,12 @@ window.supabase={createClient:()=>({
     if(name==='resto_qr_confirmar'){ const r=(DB.resto_qr_pedidos||[]).find(x=>x.id===p.p_pedido); if(!r) return {data:null,error:{message:'pedido_no_existe'}}; if(r.estado!=='por_confirmar') return {data:{ok:true,ya:r.estado},error:null}; r.estado='confirmado'; (DB.resto_comandas=DB.resto_comandas||[]).push({id:'cq'+Math.random().toString(36).slice(2,7),local_id:r.local_id,mesa:r.mesa,items:r.items,nota:r.nota,garzon:null,estado:'pendiente',cerrada:false,qr_pedido_id:r.id,created_at:new Date().toISOString()}); return {data:{ok:true},error:null}; }
     if(name==='resto_qr_rechazar'){ const r=(DB.resto_qr_pedidos||[]).find(x=>x.id===p.p_pedido); if(!r) return {data:null,error:{message:'pedido_no_existe'}}; r.estado='rechazado'; r.motivo=p.p_motivo||null; return {data:{ok:true},error:null}; }
     if(name==='resto_qr_atender'){ const a=(DB.resto_qr_avisos||[]).find(x=>x.id===p.p_aviso); if(a) a.atendido=true; return {data:{ok:true},error:null}; }
+    if(name==='resto_robi_resolver'){ const a=(DB.resto_robi_acciones||[]).find(x=>x.id===p.p_id); if(p.p_pin!=='9999'&&p.p_pin!=='ing') return {data:{ok:false,error:'PIN incorrecto. Solo la administradora o el ingeniero pueden autorizar.'},error:null};
+      if(!a||a.estado!=='pendiente') return {data:{ok:false,error:'Esa propuesta ya fue resuelta'},error:null};
+      if(!p.p_aprobar){ a.estado='rechazada'; return {data:{ok:true,estado:'rechazada'},error:null}; }
+      const C=DB.resto_cuentas||[], i=C.findIndex(c=>c.id===a.params.cuenta_id);
+      if(a.tipo==='anular_cobro'&&i>=0) C.splice(i,1); if(a.tipo==='corregir_metodo'&&i>=0) C[i].metodo=a.params.metodo;
+      a.estado='ejecutada'; return {data:{ok:true,estado:'ejecutada',resultado:'Cobro anulado: Mostrador'},error:null}; }
     if(name==='resto_sesion_estado') return {data:SC.sesionVencida?null:{rol:'admin',quien:'x',caja:true},error:null};
     if(name==='resto_login'||name==='resto_login_ing'||name==='resto_pin_set'||name==='resto_logout'){ if(SC.noPases) return {data:null,error:{message:'Could not find the function public.'+name+' in the schema cache'}}; }
     if(name==='resto_login'){ window.__LOGINS=(window.__LOGINS||0)+1; if(SC.bloq) return {data:{ok:false,error:'bloqueado'},error:null}; return {data:(p.p_pin===(SC.pinOk||'1234')||(!p.p_pin&&SC.sinPinOk))?{ok:true,token:'TOK'+p.p_rol,quien:p.p_rol==='admin'?'Administradora':'Ana',rol:p.p_rol,caja:true}:{ok:false,error:'pin'},error:null}; }
