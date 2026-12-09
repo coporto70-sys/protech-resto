@@ -902,11 +902,19 @@ async function garzCargar() {
   const { data, error } = await sb.from('resto_cuentas').select('*').eq('local_id', D.id).gte('created_at', d.toISOString()).lt('created_at', h.toISOString()).order('created_at');
   S.rp = error ? [] : data.map(r => ({ mesa: r.mesa, total: r.total, propina: r.propina, pe: r.propina_efec || 0, pq: !!r.propina_efec_caja, pt: r.propina_tarj || 0, pef: r.pago_efec || 0, metodo: r.metodo, garzon: r.garzon || '', t: +new Date(r.created_at) }));
 }
+/* Acceso al RRHH (fichas, asistencia GPS y propinas por trabajador): solo administración de locales con RRHH */
+const RRHH_URL = 'https://superpastel-rrhh.netlify.app/';
+const RRHH_LOCALES = ['acc13591-e235-400d-8f1b-3b5f4eea9944'];
+function rrhhCard() {
+  if (!esAdm() || !(RRHH_LOCALES.includes(D.id) || esIng())) return '';
+  return `<div class="card" style="margin-bottom:12px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>👥 RRHH: asistencia, turnos y propinas</b><div class="mut">Fichas del personal, marcaje con GPS desde el celular (los garzones usan su mismo PIN de Resto), liquidaciones y propinas de cada garzón.</div></div><a class="btn" style="text-decoration:none" href="${RRHH_URL}" target="_blank" rel="noopener">Abrir RRHH ↗</a></div>`;
+}
 function garzHTML() {
   if (!S.rpd) S.rpd = fechaIso(new Date()); if (!S.rph) S.rph = S.rpd;
   if (S.rp === null) { garzCargar().then(render); return '<h2>Garzones</h2><p class="mut">Cargando…</p>'; }
   const r = resumenGarz(S.rp), tp = r.reduce((a, x) => a + x.prop, 0), tv = r.reduce((a, x) => a + x.venta, 0), tm = r.reduce((a, x) => a + x.mano, 0), tpg = r.reduce((a, x) => a + x.pagar, 0), tt = r.reduce((a, x) => a + x.tarj, 0), tc = r.reduce((a, x) => a + x.caja, 0);
   return `<h2>Garzones · ventas y propinas</h2>
+  ${rrhhCard()}
   <div class="card" style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
     <label class="mut">Desde<input id="rpd" type="date" value="${S.rpd}"></label><label class="mut">Hasta<input id="rph" type="date" value="${S.rph}"></label></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="rpver">Ver</button><button class="btn-line" data-act="rphoy">Hoy</button><button class="btn-line" data-act="rpsem">Últimos 7 días</button><button class="btn-line" data-act="rpmes">Este mes</button><button class="btn-ok" data-act="rpcsv">Descargar Excel (CSV)</button></div></div>
