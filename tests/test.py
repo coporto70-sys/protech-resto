@@ -1298,4 +1298,18 @@ def RI3(pg):
     check('RI3: sin la tabla de propuestas (sin migración 044) todo sigue funcionando', pg.locator('#robi').count()==1 and 'esperando autorización' not in pg.inner_text('#robi').lower())
 e=run({'email':'u','role':'','db':db_robi(),'missing':['resto_robi_acciones']},RI3,LS_ADM); print('ERR RI3',e)
 
+def RI4(pg):
+    pg.wait_for_timeout(1500)
+    if pg.locator('#robi.min').count(): pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
+    check('RI4: la administración ve las consultas rápidas (ventas, propinas, stock, tortas, asistencia)', all(pg.locator(f'[data-act="robi-q"]:has-text("{x}")').count()==1 for x in ['Ventas de hoy','Propinas por garzón','Stock bajo','Tortas por entregar','Asistencia']))
+    n=len(ROBI_REQ); pg.click('[data-act="robi-q"]:has-text("Propinas por garzón")'); pg.wait_for_timeout(500)
+    check('RI4: una consulta rápida se envía a Robi y responde', len(ROBI_REQ)>n and 'propina' in ROBI_REQ[-1]['body']['messages'][-1]['content'].lower() and 'ia robi' in pg.inner_text('#robi-b').lower())
+d_ri4=db_robi(); d_ri4['resto_robi_acciones']=[]
+e=run({'email':'u','role':'','db':d_ri4,'robi':'sim'},RI4,LS_ADM); print('ERR RI4',e)
+def RI5(pg):
+    pg.wait_for_timeout(1200); pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
+    check('RI5: un garzón de caja ve consultas de operación pero no ventas ni propinas', pg.locator('[data-act="robi-q"]:has-text("Stock bajo")').count()==1 and pg.locator('[data-act="robi-q"]:has-text("Ventas de hoy")').count()==0 and pg.locator('[data-act="robi-q"]:has-text("Propinas")').count()==0)
+d_ri5=db_robi(); d_ri5['resto_robi_acciones']=[]
+e=run({'email':'u','role':'','db':d_ri5,'robi':'sim'},RI5,LS_ANA); print('ERR RI5',e)
+
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

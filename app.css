@@ -151,3 +151,4 @@ table{border-collapse:collapse}
 .robi-acc-i{background:rgba(201,162,74,.14);border:1px solid rgba(201,162,74,.5);border-radius:10px;padding:7px 8px;margin-bottom:6px;font-size:.78rem}
 .robi-acc-i b{display:block;margin-bottom:2px}
 .vig-i .robi-btns .btn-line{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
+.robi-chips{max-height:150px;overflow:auto}.robi-chips .btn-line{font-size:.72rem;padding:3px 8px}

@@ -31,7 +31,7 @@ ${GUIA}`;
 
 const SISTEMA_DATOS = `
 
-TIENES ACCESO A LOS DATOS REALES DEL TURNO (abajo, en DATOS). Úsalos para responder con cifras exactas; no inventes cifras.
+TIENES ACCESO A LOS DATOS REALES DEL LOCAL (abajo, en DATOS): cobros y caja del turno, comandas abiertas, carta e inventario, insumos, tortas por entregar con saldo, reservas, anulaciones, avisos QR, personal y alertas; y si quien te habla es la administración, también ventas de 8 días, propinas por garzón, productos más vendidos, asistencia y registro de cambios. Responde cualquier consulta con esos datos y cifras exactas; no inventes cifras. Si un dato no está en DATOS, dilo y explica en qué pestaña verlo.
 Cuando revises la caja, busca sobre todo:
 - Cobros repetidos: mismo lugar (mesa o mostrador), mismo monto y mismos productos registrados dos veces con pocos minutos de diferencia. Dos cobros iguales con distinta forma de pago también pueden ser repetidos (se cobró en efectivo y luego otra vez con tarjeta). En una mesa, si lo cobrado supera lo pedido en sus comandas, es repetido.
 - Formas de pago mal anotadas, gastos raros o muy altos, cajas abiertas por demasiadas horas, diferencias de cierre.
@@ -83,6 +83,7 @@ Deno.serve(async (req) => {
     const quien = (ses as any)?.quien || (esAdm ? "Administradora" : "personal");
     const rol = (ses as any)?.rol || (esAdm ? "admin" : "");
     const conDatos = !!esAdm || !!puedeCaja;
+    const todo = !!esAdm;   // ventas de la semana, propinas, asistencia y registro de cambios: solo administración
 
     const desde = new Date(Date.now() - 3600_000).toISOString();
     const { count } = await db.from("resto_robi_log").select("id", { count: "exact", head: true }).eq("local_id", local).gte("created_at", desde);
@@ -113,7 +114,7 @@ Deno.serve(async (req) => {
       const [{ data: cue }, { data: gas }, { data: com }, { data: pend }, { data: ult }, { data: loc }] = await Promise.all([
         db.from("resto_cuentas").select("*").eq("local_id", local).gte("created_at", ini).order("created_at").limit(400),
         db.from("resto_gastos").select("*").eq("local_id", local).gte("created_at", ini).limit(100),
-        db.from("resto_comandas").select("mesa,items,garzon,created_at,cerrada").eq("local_id", local).gte("created_at", new Date(Date.now() - 14 * 3600_000).toISOString()).gt("mesa", 0).limit(600),
+        db.from("resto_comandas").select("mesa,items,garzon,created_at,cerrada,estado").eq("local_id", local).gte("created_at", new Date(Date.now() - 14 * 3600_000).toISOString()).gt("mesa", 0).limit(600),
         db.from("resto_robi_acciones").select("tipo,params,titulo,estado,created_at").eq("local_id", local).gte("created_at", ini).limit(50),
         db.from("resto_turnos").select("abierto_at,cerrado_at,cerrado_por,diferencia,esperado_efectivo,contado_efectivo,nota").eq("local_id", local).not("cerrado_at", "is", null).order("cerrado_at", { ascending: false }).limit(1),
         db.from("resto_locales").select("nombre,garzon_cobra").eq("id", local).maybeSingle(),
@@ -146,7 +147,89 @@ Deno.serve(async (req) => {
       L.push("\nPROPUESTAS DE ESTE TURNO:");
       for (const p of pend || []) L.push(`${p.estado} · ${p.titulo}`);
       if (!(pend || []).length) L.push("(ninguna)");
-      datos = L.join("\n").slice(0, 60000);
+      // ---- Operación del local (administración y caja) ----
+      const hace = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+      const hoySt = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
+      const diaDe = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
+      const [{ data: menu }, { data: ins }, { data: tor }, { data: abo }, { data: resv }, { data: anu }, { data: qra }, { data: qrp }, { data: pedA }, { data: ses }, { data: gzs }, { data: alr }] = await Promise.all([
+        db.from("resto_menu").select("nombre,categoria,precio,activo,stock,stock_min,agotado,estacion").eq("local_id", local).limit(600),
+        db.from("resto_insumos").select("nombre,unidad,stock,stock_min,vence,activo").eq("local_id", local).limit(400),
+        db.from("resto_tortas").select("id,cliente,telefono,descripcion,precio,entrega_at,estado,nota").eq("local_id", local).gte("entrega_at", hace(48)).lte("entrega_at", new Date(Date.now() + 14 * 86400_000).toISOString()).order("entrega_at").limit(80),
+        db.from("resto_tortas_abonos").select("torta_id,monto,metodo,anulado").eq("local_id", local).gte("created_at", hace(24 * 60)).limit(800),
+        db.from("resto_reservas").select("fecha,hora,personas,nombre,mesa,nota,estado").eq("local_id", local).gte("fecha", hoySt).order("fecha").limit(60),
+        db.from("resto_anulaciones").select("item_n,cantidad,precio,mesa,garzon,motivo,estado,pedida_por,resuelta_por,created_at").eq("local_id", local).gte("created_at", hace(16)).limit(100),
+        db.from("resto_qr_avisos").select("mesa,tipo,atendido,garzon,created_at").eq("local_id", local).gte("created_at", hace(4)).limit(100),
+        db.from("resto_qr_pedidos").select("mesa,estado,garzon,created_at").eq("local_id", local).gte("created_at", hace(4)).limit(100),
+        db.from("resto_pedidos").select("num,tipo,cliente,cerrado,created_at").eq("local_id", local).gte("created_at", hace(16)).limit(60),
+        t ? db.from("resto_sesiones").select("usuario,rol,entrada,salida").eq("turno_id", t.id).limit(100) : Promise.resolve({ data: [] }),
+        db.from("resto_garzones").select("nombre,activo,caja,pin").eq("local_id", local).limit(60),
+        db.from("resto_control_alertas").select("gravedad,titulo,detalle,visto_por,created_at").eq("local_id", local).gte("created_at", hace(36)).order("created_at", { ascending: false }).limit(20),
+      ]);
+      const abT: Record<string, number> = {};
+      for (const a of abo || []) if (!a.anulado) abT[a.torta_id] = (abT[a.torta_id] || 0) + (+a.monto || 0);
+      L.push("\nCOMANDAS DE MESAS AÚN NO COBRADAS (hora · lugar · garzón · estado · productos):");
+      const abiertas = (com || []).filter((k: any) => !k.cerrada);
+      for (const k of abiertas.slice(-40)) L.push(`${hora(k.created_at)} · ${lugar(k.mesa)} · ${k.garzon || "-"} · ${k.estado || ""} · ${(k.items || []).map((i: any) => i.q + "× " + i.n).join(", ")}`);
+      if (!abiertas.length) L.push("(ninguna)");
+      L.push("\nPEDIDOS PARA LLEVAR / DELIVERY (16 h): " + ((pedA || []).map((p: any) => `#${p.num} ${p.tipo} ${p.cliente || ""}${p.cerrado ? " (cerrado)" : " (abierto)"}`).join(" · ") || "(ninguno)"));
+      L.push("\nCARTA E INVENTARIO (producto · precio · stock/mínimo):");
+      const bajos = (menu || []).filter((m: any) => m.activo !== false && m.stock != null && +m.stock <= +(m.stock_min || 0));
+      L.push("Bajo el mínimo o agotados: " + (bajos.map((m: any) => `${m.nombre} (${m.stock}/${m.stock_min || 0})`).join(", ") || "ninguno"));
+      L.push("Marcados agotados: " + ((menu || []).filter((m: any) => m.agotado).map((m: any) => m.nombre).join(", ") || "ninguno"));
+      L.push("Carta: " + (menu || []).filter((m: any) => m.activo !== false).map((m: any) => `${m.nombre} ${pesos(m.precio)}${m.stock != null ? " [" + m.stock + "]" : ""}`).join(" · ").slice(0, 9000));
+      const insB = (ins || []).filter((i: any) => i.activo !== false && (+i.stock <= +(i.stock_min || 0) || (i.vence && i.vence <= new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10))));
+      L.push("Insumos de producción bajos o por vencer: " + (insB.map((i: any) => `${i.nombre} ${i.stock} ${i.unidad || ""} (mín ${i.stock_min || 0}${i.vence ? ", vence " + i.vence : ""})`).join(", ") || "ninguno"));
+      L.push("\nENCARGOS DE TORTAS (de ayer a 14 días):");
+      for (const x of tor || []) L.push(`${new Date(x.entrega_at).toLocaleString("es-CL", { timeZone: "America/Santiago", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${x.cliente || ""} ${x.telefono || ""} · ${x.descripcion || ""} · precio ${pesos(x.precio)} · abonado ${pesos(abT[x.id] || 0)} · saldo ${pesos((+x.precio || 0) - (abT[x.id] || 0))} · ${x.estado || ""}${x.nota ? " · " + x.nota : ""}`);
+      if (!(tor || []).length) L.push("(ninguno)");
+      L.push("\nRESERVAS DESDE HOY:");
+      for (const x of resv || []) L.push(`${x.fecha} ${x.hora || ""} · ${x.nombre || ""} · ${x.personas || "?"} personas · mesa ${x.mesa || "-"} · ${x.estado || ""}${x.nota ? " · " + x.nota : ""}`);
+      if (!(resv || []).length) L.push("(ninguna)");
+      L.push("\nANULACIONES DE PRODUCTOS (16 h):");
+      for (const x of anu || []) L.push(`${hora(x.created_at)} · ${lugar(x.mesa)} · ${x.cantidad}× ${x.item_n} ${pesos(x.precio)} · ${x.garzon || x.pedida_por || ""} · ${x.estado}${x.resuelta_por ? " por " + x.resuelta_por : ""} · ${x.motivo || ""}`);
+      if (!(anu || []).length) L.push("(ninguna)");
+      L.push("\nAVISOS QR (4 h): " + ((qra || []).map((a: any) => `${hora(a.created_at)} ${lugar(a.mesa)} ${a.tipo}${a.atendido ? " atendido" : " SIN ATENDER"}${a.garzon ? " (" + a.garzon + ")" : ""}`).join(" · ") || "(ninguno)"));
+      L.push("PEDIDOS QR (4 h): " + ((qrp || []).map((a: any) => `${hora(a.created_at)} ${lugar(a.mesa)} ${a.estado}`).join(" · ") || "(ninguno)"));
+      L.push("\nPERSONAL: garzones activos: " + ((gzs || []).filter((g: any) => g.activo !== false).map((g: any) => g.nombre + (g.caja && g.pin ? " (caja)" : "")).join(", ") || "-"));
+      L.push("Quién entró a la caja este turno: " + ((ses || []).map((x: any) => `${x.usuario} ${hora(x.entrada)}${x.salida ? "–" + hora(x.salida) : " (sigue)"}`).join(" · ") || "-"));
+      L.push("\nALERTAS DEL CONTROL DE CAJA (36 h): " + ((alr || []).map((a: any) => `${hora(a.created_at)} [${a.gravedad}] ${a.titulo}${a.visto_por ? " (vista por " + a.visto_por + ")" : " (sin ver)"}`).join(" · ") || "(ninguna)"));
+
+      if (todo) {
+        // ---- Solo administración: ventas de 7 días, propinas por garzón, asistencia y registro de cambios ----
+        const [{ data: c7 }, { data: bit }, { data: rr }, { data: mar }] = await Promise.all([
+          db.from("resto_cuentas").select("mesa,total,propina,propina_efec,propina_tarj,metodo,garzon,items,descuento,created_at").eq("local_id", local).gte("created_at", hace(24 * 8)).limit(5000),
+          db.from("resto_bitacora").select("at,quien,tabla,accion,fila,detalle").eq("local_id", local).gte("at", hace(24)).order("at", { ascending: false }).limit(40),
+          db.from("rrhh_estado").select("data").eq("local_id", local).maybeSingle(),
+          db.from("rrhh_marcaciones").select("emp_id,tipo,ts,distancia_m").eq("local_id", local).gte("ts", hace(24)).order("ts").limit(300),
+        ]);
+        const porDia: Record<string, { v: number; n: number; p: number }> = {};
+        const prop: Record<string, { p10: number; pe: number; pt: number; n: number; v: number }> = {};
+        const prod: Record<string, { q: number; m: number }> = {};
+        const metHoy: Record<string, number> = {};
+        let descHoy = 0;
+        for (const c of c7 || []) {
+          const d = diaDe(c.created_at); porDia[d] = porDia[d] || { v: 0, n: 0, p: 0 };
+          porDia[d].v += +c.total || 0; porDia[d].n++; porDia[d].p += (+c.propina || 0) + (+c.propina_tarj || 0);
+          if (d !== hoySt) continue;
+          metHoy[c.metodo] = (metHoy[c.metodo] || 0) + (+c.total || 0) + (+c.propina || 0) + (+c.propina_tarj || 0);
+          descHoy += +c.descuento || 0;
+          const g = c.garzon || "(sin garzón)"; prop[g] = prop[g] || { p10: 0, pe: 0, pt: 0, n: 0, v: 0 };
+          prop[g].p10 += +c.propina || 0; prop[g].pe += +c.propina_efec || 0; prop[g].pt += +c.propina_tarj || 0; prop[g].n++; prop[g].v += +c.total || 0;
+          for (const i of c.items || []) { prod[i.n] = prod[i.n] || { q: 0, m: 0 }; prod[i.n].q += +i.q || 0; prod[i.n].m += (+i.q || 0) * (+i.p || 0); }
+        }
+        L.push("\nVENTAS POR DÍA, ÚLTIMOS 8 DÍAS (venta sin propina · cuentas · propinas 10%+tarjeta):");
+        for (const [d, x] of Object.entries(porDia).sort()) L.push(`${d}${d === hoySt ? " (HOY)" : ""} · ${pesos(x.v)} · ${x.n} cuentas · propinas ${pesos(x.p)} · ticket promedio ${pesos(x.n ? x.v / x.n : 0)}`);
+        L.push("HOY cobrado por forma de pago (incluye propinas): " + (Object.entries(metHoy).map(([k, v]) => k + " " + pesos(v)).join(" · ") || "-") + (descHoy ? " · descuentos " + pesos(descHoy) : ""));
+        L.push("\nPROPINAS Y VENTAS DE HOY POR GARZÓN (propina 10% · propina en efectivo directa · propina extra tarjeta · cuentas · venta):");
+        for (const [g, x] of Object.entries(prop)) L.push(`${g} · ${pesos(x.p10)} · ${pesos(x.pe)} · ${pesos(x.pt)} · ${x.n} · ${pesos(x.v)}`);
+        L.push("\nPRODUCTOS MÁS VENDIDOS HOY: " + Object.entries(prod).sort((a, b) => b[1].q - a[1].q).slice(0, 25).map(([n, x]) => `${n} ${x.q} (${pesos(x.m)})`).join(" · "));
+        const emps: Record<string, string> = {};
+        for (const e of ((rr?.data as any)?.empleados || [])) if (e && e.id) emps[e.id] = e.nombre || e.id;
+        L.push("\nASISTENCIA RRHH (marcaciones 24 h): " + ((mar || []).map((m: any) => `${emps[m.emp_id] || "?"} ${m.tipo} ${hora(m.ts)}${m.distancia_m != null ? " a " + Math.round(m.distancia_m) + " m" : ""}`).join(" · ") || "(ninguna)"));
+        L.push("\nREGISTRO DE CAMBIOS (24 h):");
+        for (const b of bit || []) L.push(`${hora(b.at)} · ${b.quien || "?"} · ${b.accion} ${b.tabla.replace("resto_", "")} · ${b.fila || ""} · ${JSON.stringify(b.detalle || {}).slice(0, 160)}`);
+      }
+      datos = L.join("\n").slice(0, 90000);
     }
 
     const system = conDatos ? SISTEMA_BASE + SISTEMA_DATOS + `\n\nQuien te habla: ${quien} (${rol || "sin PIN"}).\n\nDATOS:\n` + datos

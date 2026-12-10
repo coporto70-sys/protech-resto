@@ -1244,10 +1244,16 @@ function robiCtx() {
   }
   return c;
 }
+/* Consultas rápidas: Robi las responde con los datos reales del local (la administración ve también ventas, propinas, asistencia y cambios) */
+function robiConsultas() {
+  const caja = [['🍳 Comandas pendientes', '¿Qué comandas están pendientes en cocina y cafetería ahora?'], ['📦 Stock bajo', '¿Qué productos e insumos están bajo el mínimo, agotados o por vencer?'], ['🎂 Tortas por entregar', '¿Qué tortas hay que entregar hoy y mañana, y cuánto saldo falta cobrar de cada una?'], ['📅 Reservas', '¿Qué reservas hay hoy y en los próximos días?'], ['🔔 Avisos QR', '¿Hay mesas que llamaron al garzón o pidieron la cuenta sin atender?'], ['↩️ Anulaciones', '¿Qué productos se anularon hoy y quién los pidió?']];
+  const adm = [['💰 Ventas de hoy', '¿Cuánto llevamos vendido hoy, por forma de pago, y cómo va comparado con los días anteriores?'], ['🙋 Propinas por garzón', '¿Cuánto lleva de propina y de ventas cada garzón hoy?'], ['⭐ Más vendidos', '¿Cuáles son los productos más vendidos hoy?'], ['🕒 Asistencia', '¿Quién marcó asistencia hoy y a qué hora?'], ['📝 Cambios de hoy', '¿Qué cambios importantes se hicieron hoy en el sistema y quién los hizo?']];
+  return esAdm() ? adm.concat(caja) : caja;
+}
 function robiBurbuja() {
   if (S.robiR && S.robiR.vista !== S.view && !S.robiR.pens) S.robiR = null;   // la respuesta a una pregunta vale solo mientras sigues en esa pestaña
   const r = S.robiR, m = r ? { tono: r.wa ? 'aviso' : 'hola', paso: r.pens ? 'Pensando…' : r.ia ? 'Robi responde' : 'Tu pregunta', txt: r.txt } : window.Robi.mensaje(robiCtx());
-  const revisar = puedeCobrar() && !r ? '<div class="robi-btns" style="margin-bottom:6px"><button class="btn-line" data-act="robi-revisar">🔎 Revisar la caja con Robi</button></div>' : '';
+  const revisar = puedeCobrar() && !r ? `<div class="robi-btns robi-chips" style="margin-bottom:6px"><button class="btn-line" data-act="robi-revisar">🔎 Revisar la caja con Robi</button>${robiConsultas().map(q => `<button class="btn-line" data-act="robi-q" data-q="${esc(q[1])}">${esc(q[0])}</button>`).join('')}</div>` : '';
   return { m, html: `${r && r.q ? `<div class="robi-q">Tú: ${esc(r.q)}</div>` : ''}<div class="robi-paso">${esc(m.paso || '')}</div><div class="robi-txt">${esc(m.txt)}</div>${r && !r.pens ? `<div class="robi-btns" style="margin-bottom:6px">${r.wa ? '<a class="btn-line" style="font-size:.74rem;padding:4px 9px;text-decoration:none" href="https://wa.me/56939473588" target="_blank" rel="noopener">💬 Escribir a Protech por WhatsApp</a>' : ''}<button class="btn-line" data-act="robi-volver">Volver</button></div>` : ''}${revisar}${robiAccHTML()}` };
 }
 /* Pregunta a Robi: ahora responde con IA (función resto-robi, Claude). A la administración y a la caja les responde con los datos
@@ -2690,6 +2696,7 @@ document.addEventListener('click', async e => {
       else if (a === 'robi-voz') { robiLS('pr-robi-ya', '1'); const b = robiBurbuja(); if (window.Robi.voz.hablando()) { window.Robi.voz.callar(); robiRefresh(); } else robiHablar(b.m.txt); }
       else if (a === 'robi-preg') { robiPreguntar((document.getElementById('robi-in') || {}).value); }
       else if (a === 'robi-volver') { S.robiR = null; ROBI_IA.hist = []; robiRefresh(); }
+      else if (a === 'robi-q') { robiPreguntar(d.q); }
       else if (a === 'robi-revisar') { robiPreguntar('Revisa los cobros, gastos y la caja del turno. ¿Hay algún cobro repetido, forma de pago mal anotada o algo que no cuadre? Si la evidencia es clara, propón la solución.'); }
       else if (a === 'robi-vig') { const v = VIG.lista.find(x => x.id === d.id); if (v) robiPreguntar('Revisa esta alerta de caja y, si la evidencia es clara, propón la solución: ' + v.titulo + '. ' + v.detalle); }
       else if (a === 'robi-aut') { await robiResolver(d.id, true); }
