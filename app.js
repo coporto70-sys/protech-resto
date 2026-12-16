@@ -1479,16 +1479,21 @@ function rsRango(p) {
 }
 async function rsTraer(d0, d1) {
   const q = (t, extra) => sb.from(t).select('*').eq('local_id', D.id).gte('created_at', d0.toISOString()).lt('created_at', d1.toISOString()).order('created_at').limit(20000);
-  const [cu, ga, im] = await Promise.all([q('resto_cuentas'), q('resto_gastos'), q('resto_insumo_mov')]);
+  const [cu, ga, im, ab] = await Promise.all([q('resto_cuentas'), q('resto_gastos'), q('resto_insumo_mov'), q('resto_tortas_abonos')]);
   if (cu.error) throw new Error(cu.error.message);
-  return { cu: cu.data || [], ga: (ga.data) || [], im: ((im.data) || []).filter(m => m.motivo === 'compra' && !m.pagado_caja) };
+  return { cu: cu.data || [], ga: (ga.data) || [], im: ((im.data) || []).filter(m => m.motivo === 'compra' && !m.pagado_caja), ab: ((ab && ab.data) || []).filter(a => !a.anulado) };
 }
 function rsAgg(x) {
-  const venta = x.cu.reduce((a, c) => a + (+c.total || 0), 0), prop = x.cu.reduce((a, c) => a + (+c.propina || 0) + (+c.propina_efec || 0) + (+c.propina_tarj || 0), 0),
+  let venta = x.cu.reduce((a, c) => a + (+c.total || 0), 0); const prop = x.cu.reduce((a, c) => a + (+c.propina || 0) + (+c.propina_efec || 0) + (+c.propina_tarj || 0), 0),
     desc = x.cu.reduce((a, c) => a + (+c.descuento || 0), 0), gasto = x.ga.filter(g => g.tipo !== 'Propina pagada').reduce((a, g) => a + (+g.monto || 0), 0) + x.im.reduce((a, m) => a + (+m.costo_total || 0), 0);
   const pop = {}, pg = {}, mp = {};
   x.cu.forEach(c => { (c.items || []).forEach(i => { pop[i.n] = (pop[i.n] || 0) + (+i.q || 0); }); const g = c.garzon || '(sin garzón)'; pg[g] = (pg[g] || 0) + (+c.total || 0); mp[c.metodo || '—'] = (mp[c.metodo || '—'] || 0) + (+c.total || 0); });
-  return { venta, prop, desc, gasto, n: x.cu.length, tk: x.cu.length ? Math.round(venta / x.cu.length) : 0, util: venta - gasto, pop, pg, mp };
+  /* Abonos de tortas (incluye tortas pagadas completas por adelantado): son ingresos y suman a las ventas */
+  const abT = (x.ab || []).reduce((a, b) => a + (+b.monto || 0), 0);
+  (x.ab || []).forEach(b => { const q = partesAb({ m: +b.monto || 0, met: b.metodo, pef: b.pago_efec || 0 }); [['Efectivo', q.ef], ['Tarjeta', q.tj], ['Transferencia', q.tr]].forEach(([k, v]) => { if (v) mp[k] = (mp[k] || 0) + v; }); });
+  if (abT) pg['Abonos de tortas (caja)'] = (pg['Abonos de tortas (caja)'] || 0) + abT;
+  venta += abT;
+  return { venta, abT, prop, desc, gasto, n: x.cu.length, tk: x.cu.length ? Math.round((venta - abT) / x.cu.length) : 0, util: venta - gasto, pop, pg, mp };
 }
 async function rsCargar() {
   const p = S.rsp || 'hoy', r = rsRango(p); S.rs = 'cargando'; render();
@@ -1505,7 +1510,8 @@ function rsTexto() {
 }
 function rsExcel() {
   const r = S.rs, q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const t = '﻿Fecha;Mesa;Garzón;Método;Venta;Descuento;Propina;Detalle\n' + r.cur.cu.map(c => [new Date(c.created_at).toLocaleString('es-CL'), q(nm(+c.mesa)), q(c.garzon), q(c.metodo), c.total, c.descuento || 0, (+c.propina || 0) + (+c.propina_efec || 0) + (+c.propina_tarj || 0), q((c.items || []).map(i => i.q + '× ' + i.n).join(', '))].join(';')).join('\n');
+  const t = '﻿Fecha;Mesa;Garzón;Método;Venta;Descuento;Propina;Detalle\n' + r.cur.cu.map(c => [new Date(c.created_at).toLocaleString('es-CL'), q(nm(+c.mesa)), q(c.garzon), q(c.metodo), c.total, c.descuento || 0, (+c.propina || 0) + (+c.propina_efec || 0) + (+c.propina_tarj || 0), q((c.items || []).map(i => i.q + '× ' + i.n).join(', '))].join(';')).join('\n')
+    + (r.cur.ab || []).map(b => { const t = (L().tortas || []).find(x => x.id === b.torta_id); return '\n' + [new Date(b.created_at).toLocaleString('es-CL'), q('Torta'), q(b.recibido_por), q(b.metodo), b.monto, 0, 0, q('Abono torta' + (t ? ': ' + t.cli + ' · ' + t.desc : ''))].join(';'); }).join('');
   bajar(t, 'text/csv;charset=utf-8', 'ventas_' + (D.name || 'local').replace(/\W+/g, '_') + '_' + r.p + '.csv');
 }
 function bajar(txt, tipo, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: tipo })); a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); }
@@ -1652,17 +1658,22 @@ function resvHTML() {
 }
 function cajaHTML() {
   const cu = L().cuentas.filter(c => hoy(c.t)); const sum = k => cu.reduce((a, c) => a + c[k], 0);
-  const por = {}; (L().abonosT || []).filter(a => !a.anul && hoy(a.t)).forEach(a => { const q = partesAb(a); [['Efectivo', q.ef], ['Tarjeta', q.tj], ['Transferencia', q.tr]].forEach(([k, v]) => { if (v) por[k] = (por[k] || 0) + v; }); });
+  /* Abonos de tortas: también son ingresos de dinero del día (tarjeta, efectivo o transferencia) y se muestran como ventas para cuadrar la caja */
+  const abs = (L().abonosT || []).filter(a => !a.anul && hoy(a.t)).sort((a, b) => a.t - b.t), sumAb = abs.reduce((a, x) => a + x.m, 0);
+  const tor = id => (L().tortas || []).find(t => t.id === id);
+  const por = {}; abs.forEach(a => { const q = partesAb(a); [['Efectivo', q.ef], ['Tarjeta', q.tj], ['Transferencia', q.tr]].forEach(([k, v]) => { if (v) por[k] = (por[k] || 0) + v; }); });
   cu.forEach(c => { const q = partesPago(c); [['Efectivo', q.ef], ['Tarjeta', q.tj], ['Transferencia', q.tr]].forEach(([k, v]) => { if (v) por[k] = (por[k] || 0) + v; }); });
   const pop = {}; cu.forEach(c => c.items.forEach(i => pop[i.n] = (pop[i.n] || 0) + i.q));
   const top = Object.entries(pop).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const listaAb = abs.map(a => { const t = tor(a.tid); return `<div class="row"><div>${hora(a.t)} · ${esc(t ? t.cli : 'Torta')}${t ? ' · ' + esc(t.desc) : ''}<div class="mut">${esc(abTxt(a))}${a.por ? ' · recibió ' + esc(a.por) : ''}${t && t.precio ? (a.m >= t.precio ? ' · pagada completa' : ' · abono de ' + money(t.precio)) : ''}</div></div><b>${money(a.m)}</b></div>`; }).join('');
   return `<h2>Ventas de hoy</h2><div class="stats">
-    <div class="card stat"><span class="mut">Ventas</span><b>${money(sum('total'))}</b></div>
+    <div class="card stat"><span class="mut">Ventas (incluye tortas)</span><b>${money(sum('total') + sumAb)}</b>${sumAb ? `<small class="mut">Cuentas ${money(sum('total'))} + abonos de tortas ${money(sumAb)}</small>` : ''}</div>
     <div class="card stat"><span class="mut">Propinas (10% + efectivo + tarjeta)</span><b>${money(sum('propina') + sum('pe') + sum('pt'))}</b></div>
-    <div class="card stat"><span class="mut">Cuentas cerradas</span><b>${cu.length}</b></div>
+    <div class="card stat"><span class="mut">Cuentas cerradas</span><b>${cu.length}</b>${abs.length ? `<small class="mut">+ ${abs.length} abono${abs.length > 1 ? 's' : ''} de tortas</small>` : ''}</div>
     <div class="card stat"><span class="mut">Ticket promedio</span><b>${money(cu.length ? sum('total') / cu.length : 0)}</b></div></div>
   <div class="cols"><div class="card"><b>Por forma de pago</b>${Object.entries(por).map(([k, v]) => `<div class="row"><span>${k}</span><b>${money(v)}</b></div>`).join('') || '<p class="mut" style="margin-top:8px">Aún no hay ventas hoy.</p>'}</div>
   <div class="card"><b>Más vendidos</b>${top.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><b>${v}</b></div>`).join('') || '<p class="mut" style="margin-top:8px">Sin datos.</p>'}</div></div>
+  <div class="card" style="margin-top:12px"><b>Tortas pagadas hoy (abonos y pagos completos)</b>${listaAb || '<p class="mut" style="margin-top:8px">Hoy no se han recibido pagos de tortas.</p>'}${abs.length ? `<div class="row"><span><b>Total tortas</b></span><b>${money(sumAb)}</b></div><p class="mut" style="margin:6px 0 0">El saldo que se paga al retirar una torta aparece como cuenta normal ("Venta de tortas"). Aquí van los abonos y las tortas pagadas por adelantado.</p>` : ''}</div>
   <p class="mut" style="margin-top:12px">Este sistema no emite boletas ni facturas; solo controla pedidos, cuentas y ventas internas.</p>`;
 }
 function cartaHTML() {

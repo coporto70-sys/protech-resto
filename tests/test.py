@@ -955,6 +955,19 @@ def TT2(pg):
     check('TT2: la caja reparte abono y saldo (efectivo $64.000 esperado)', '$64.000' in x and 'Incluye $10.000 en abonos de tortas' in x)
 e=run({'email':'u','role':'','db':tt_db()},TT2,LS_ADM); print('ERR TT2',e)
 
+def TT3(pg):
+    pg.click('[data-act="tab"][data-v="tortas"]'); pg.wait_for_timeout(300)
+    manana=pg.evaluate("fechaIso(new Date(Date.now()+864e5))")
+    pg.fill('#tn','Barbara Castro'); pg.fill('#td','Tres leches 20p'); pg.fill('#tf',manana); pg.fill('#th','16:00'); pg.fill('#tp','33000'); pg.fill('#ta','33000')
+    pg.select_option('#tam','Tarjeta'); pg.click('[data-act="tqcrear"]'); pg.wait_for_timeout(800)
+    pg.click('[data-act="tqretabrir"]'); pg.wait_for_timeout(200); pg.click('[data-act="tqretok"]'); pg.wait_for_timeout(900)
+    check('TT3: torta pagada completa no crea cuenta', len(pg.evaluate('window.__DB.resto_cuentas'))==0)
+    pg.click('[data-act="tab"][data-v="caja"]'); pg.wait_for_timeout(400)
+    x=pg.inner_text('#app')
+    check('TT3: Ventas muestra la torta pagada completa con tarjeta', 'Barbara Castro' in x and '$33.000' in x and 'pagada completa' in x and 'Tarjeta' in x)
+    check('TT3: el total de Ventas incluye el pago de la torta', 'abonos de tortas $33.000' in x)
+e=run({'email':'u','role':'','db':tt_db()},TT3,LS_ADM); print('ERR TT3',e)
+
 # --- DUP: no cobrar dos veces lo mismo (mesa cobrada y luego repetida por mostrador / cobro desde otro equipo)
 def dup_db():
     d=mx_db()
