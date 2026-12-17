@@ -412,7 +412,7 @@ setInterval(() => { if (S.user && !document.hidden) sb.auth.getSession(); }, 10 
 function suscribir() {
   if (rt || !D) return;
   const TK = { resto_comandas: 'com', resto_menu: 'menu', resto_locales: 'loc', resto_cuentas: 'cue', resto_turnos: 'tur', resto_pedidos: 'ped', resto_reservas: 'res', resto_anulaciones: 'anu', resto_sesiones: 'ses', resto_gastos: 'gas', resto_insumos: 'ins', resto_insumo_mov: 'imv', resto_recetas: 'rec', resto_proveedores: 'prv', resto_ordenes_compra: 'oco', resto_tortas: 'tor', resto_tortas_abonos: 'tab', resto_qr_pedidos: 'qrp', resto_qr_avisos: 'qra' };
-  const refresca = t => { if (t && TK[t]) PEND.add(TK[t]); if (t === 'resto_turnos') PEND.add('ult'); else PEND.add('*'); clearTimeout(tmr); tmr = setTimeout(async () => { if (!S.user) return; const p = PEND.has('*') ? null : new Set(PEND); PEND.clear(); await cargar(p); render(); }, 300); };
+  const refresca = t => { if (t && TK[t]) PEND.add(TK[t]); if (t === 'resto_turnos') PEND.add('ult'); else if (!TK[t]) PEND.add('*'); clearTimeout(tmr); tmr = setTimeout(async () => { if (!S.user) return; const p = PEND.has('*') ? null : new Set(PEND); PEND.clear(); await cargar(p); render(); }, 300); };
   rt = sb.channel('resto-' + D.id);
   ['resto_comandas', 'resto_menu', 'resto_locales', 'resto_cuentas', 'resto_turnos', 'resto_pedidos', 'resto_reservas', 'resto_sesiones', 'resto_anulaciones', 'resto_gastos', 'resto_insumos', 'resto_insumo_mov', 'resto_recetas', 'resto_proveedores', 'resto_ordenes_compra', 'resto_tortas', 'resto_tortas_abonos'].forEach(t => rt.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => refresca(t)));
   rt.subscribe();
@@ -1299,7 +1299,7 @@ async function robiCargarAcc(forzar) {
   if (nuevas.length && esAdm() && SND !== 'off' && !forzar) { sonarListo(); toast('🤖 Robi pide tu autorización · ' + nuevas[0].titulo, 'tk-l'); }
   if (forzar || lista.map(a => a.id).join(',') !== antes) { const el = document.getElementById('robi'); if (el) robiRefresh(); else render(); }
 }
-setInterval(() => { if (S.user && D && !document.hidden && !S.busy) robiCargarAcc().catch(() => {}); }, 20000);
+setInterval(() => { if (S.user && D && !document.hidden && !S.busy) robiCargarAcc().catch(() => {}); }, 60000);
 function robiAccHTML() {
   if (!ROBI_IA.acc.length) return '';
   return `<div class="robi-acc"><div class="robi-paso">Esperando autorización</div>${ROBI_IA.acc.map(a => `<div class="robi-acc-i"><b>🛠 ${esc(a.titulo)}</b><div class="mut">${esc(a.motivo)}</div><div class="mut">Propuesto por Robi${a.pedido_por ? ' a pedido de ' + esc(a.pedido_por) : ''} · ${hora(+new Date(a.created_at))}</div><div class="robi-ask" style="margin:6px 0 0"><input type="password" id="robi-pin-${esc(a.id)}" inputmode="numeric" autocomplete="off" placeholder="PIN administradora o clave ingeniero"><button class="btn-line" data-act="robi-aut" data-id="${esc(a.id)}">Autorizar</button><button class="btn-line" data-act="robi-rech" data-id="${esc(a.id)}">Rechazar</button></div></div>`).join('')}</div>`;
@@ -2930,15 +2930,16 @@ async function vigVisto(id) {
 setInterval(async () => {
   if (!S.user || !D || S.busy || document.hidden) return;
   try { if (await vigRevisar()) render(); } catch (e) { console.error(e); }
-}, 15000);
-/* Refresco de seguridad (por si el tiempo real se corta): cada 20 s solo lo que cambia durante el servicio, y completo cada 3 minutos. No redibuja si nada cambió. */
+}, 60000);
+/* Refresco de seguridad (por si el tiempo real se corta): cada 60 s solo lo liviano que cambia durante el servicio, y completo cada 15 minutos.
+   Las cuentas NO van aquí (son la tabla más pesada); llegan por tiempo real y en el refresco completo. No redibuja si nada cambió. */
 let POLLN = 0, ULT = 0;
 setInterval(async () => {
   if (!S.user || !D || S.busy || document.hidden) return;
   if (!(S.view === 'cocina' || S.view === 'cafe' || S.view === 'mesas')) return;
-  POLLN++; const completo = POLLN % 9 === 0, antes = JSON.stringify(D);
-  await cargar(completo ? null : new Set(['com', 'cue', 'ped', 'anu', 'tur', 'qrp', 'qra']));
+  POLLN++; const completo = POLLN % 15 === 0, antes = JSON.stringify(D);
+  await cargar(completo ? null : new Set(['com', 'ped', 'tur', 'qrp', 'qra']));
   if (!D) { render(); return; }
   if (JSON.stringify(D) !== antes || Date.now() - ULT > 60000) { ULT = Date.now(); render(); }
-}, 20000);
+}, 60000);
 inicio();
