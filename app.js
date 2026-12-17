@@ -157,6 +157,8 @@ const hoyIso = () => fechaIso(new Date());
 const resDe = n => ((D && D.reservas) || []).filter(r => r.mesa === n && r.estado === 'pendiente' && r.fecha === hoyIso()).sort((a, b) => a.hora.localeCompare(b.hora))[0];
 /* Orden alfabético (A–Z) sin distinguir mayúsculas ni tildes, y los números en orden natural. Se usa en todos los inventarios. */
 const porNombre = (a, b) => String(a.n || '').localeCompare(String(b.n || ''), 'es', { sensitivity: 'base', numeric: true });
+/* Productos con el mismo nombre (sin mayúsculas, tildes ni espacios extra) en el mismo local */
+const repetidos = () => { const g = {}; L().menu.forEach(i => { const k = norm(i.n).replace(/\s+/g, ' '); (g[k] = g[k] || []).push(i); }); return Object.values(g).filter(x => x.length > 1).sort((a, b) => porNombre(a[0], b[0])); };
 const bajoStock = () => L().menu.filter(i => i.s != null && i.s <= i.sm).sort(porNombre);
 const hoy = t => new Date(t).toDateString() === new Date().toDateString();
 
@@ -1551,17 +1553,20 @@ function invHTML() {
     <input id="nq" data-keep type="number" inputmode="numeric" min="0" placeholder="Cantidad que ingresa" value="${fv('nq')}">
     <label class="mut">Se prepara en<select id="ne" data-keep><option value="cocina" ${S.f.ne !== 'cafeteria' ? 'selected' : ''}>Cocina</option><option value="cafeteria" ${S.f.ne === 'cafeteria' ? 'selected' : ''}>Cafetería</option></select></label>
     <div style="display:flex;gap:8px"><button class="btn-ok" data-act="crearcb">Crear y registrar entrada</button><button class="btn-line" data-act="cancelcb">Cancelar</button></div></div>` : '';
-  const bajosF = filtra(bajos, 'q-inv');
-  return `<h2>Inventario</h2>${buscaHTML('q-inv', 'Buscar producto en el inventario…')}${bajosF.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--warn)"><b>Stock bajo o agotado</b><p class="mut" style="margin:2px 0 4px">Escribe la cantidad que ingresa y toca "+ Entrada" para sumarla al stock.</p>${bajosF.map(i => `<div class="row"><div>${esc(i.n)}<div class="mut">Stock <b style="color:var(--bad)">${i.s}</b>${i.sm ? ' · mínimo ' + i.sm : ''}</div></div><div style="display:flex;gap:6px;align-items:center"><input id="sqb-${i.id}" data-keep type="number" inputmode="numeric" min="1" placeholder="Cant." aria-label="Cantidad que ingresa" style="width:80px" value="${fv('sqb-' + i.id)}"><button class="btn-ok" data-act="sk_add" data-src="sqb" data-id="${i.id}">+ Entrada</button></div></div>`).join('')}</div>` : ''}
+  const bajosF = filtra(bajos, 'q-inv'), reps = repetidos();
+  const borrarBtn = i => esAdm() ? `<button class="btn-bad" data-act="invdel" data-id="${i.id}" title="Borrar el producto de la carta y del inventario">🗑 Borrar</button>` : '';
+  const repCard = reps.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--bad)"><b>Productos repetidos (${reps.length})</b><p class="mut" style="margin:2px 0 6px">Estos productos están ingresados más de una vez con el mismo nombre. Deja uno solo y borra los demás con "🗑 Borrar".</p>${reps.map(g => `<div style="border-top:1px solid var(--line);padding-top:6px;margin-top:6px"><b>${esc(g[0].n)}</b>${g.map(i => `<div class="row"><div class="mut">${esc(i.c)} · ${money(i.p)} · ${i.s == null ? 'sin control de stock' : 'stock ' + i.s}${i.on ? '' : ' · agotado'} · ${i.e === 'cafeteria' ? 'Cafetería' : 'Cocina'}${i.cb ? ' · código ' + esc(i.cb) : ''}</div>${borrarBtn(i)}</div>`).join('')}</div>`).join('')}</div>` : '';
+  const repIds = new Set(reps.flat().map(i => i.id));
+  return `<h2>Inventario</h2>${buscaHTML('q-inv', 'Buscar producto en el inventario…')}${repCard}${bajosF.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--warn)"><b>Stock bajo o agotado</b><p class="mut" style="margin:2px 0 4px">Escribe la cantidad que ingresa y toca "+ Entrada" para sumarla al stock.</p>${bajosF.map(i => `<div class="row"><div>${esc(i.n)}<div class="mut">Stock <b style="color:var(--bad)">${i.s}</b>${i.sm ? ' · mínimo ' + i.sm : ''}</div></div><div style="display:flex;gap:6px;align-items:center"><input id="sqb-${i.id}" data-keep type="number" inputmode="numeric" min="1" placeholder="Cant." aria-label="Cantidad que ingresa" style="width:80px" value="${fv('sqb-' + i.id)}"><button class="btn-ok" data-act="sk_add" data-src="sqb" data-id="${i.id}">+ Entrada</button></div></div>`).join('')}</div>` : ''}
   <div class="card" style="margin-bottom:12px;display:grid;gap:8px"><b>Ingreso por código de barras</b>
     <p class="mut">Haz clic en el campo y escanea cada producto: se suma a su stock. Si el código no existe, te pide crear el producto. Cambia la cantidad para ingresar de a varias unidades.</p>
     <div style="display:flex;gap:8px"><input id="scan-inv" autocomplete="off" placeholder="Escanear código de barras…" style="flex:1"><input id="scan-q" data-keep type="number" inputmode="numeric" min="1" placeholder="Cant." style="width:80px" value="${S.f['scan-q'] === undefined ? 1 : fv('scan-q')}"></div></div>
   ${nuevo}
   <div class="card"><p class="mut" style="margin-bottom:6px">Escribe una cantidad y usa "Controlar" para empezar a llevar el stock de un producto. Cada venta lo descuenta sola. "Entrada" suma mercadería; "Contar" fija el stock real; "Mín." fija el aviso de stock bajo. El código de barras se escanea directo en el campo de cada producto.</p>
-  ${filtra([...l.menu].sort(porNombre), 'q-inv').map(i => `<div class="row"><div>${esc(i.n)}<div class="mut">${esc(i.c)} · ${i.s == null ? 'sin control de stock' : 'stock <b>' + i.s + '</b>' + (i.sm ? ' · mínimo ' + i.sm : '')}${i.cb ? ' · código ' + esc(i.cb) : ''}</div></div>
+  ${filtra([...l.menu].sort(porNombre), 'q-inv').map(i => `<div class="row"><div>${esc(i.n)}${repIds.has(i.id) ? ' <b style="color:var(--bad);font-size:12px">REPETIDO</b>' : ''}<div class="mut">${esc(i.c)} · ${i.s == null ? 'sin control de stock' : 'stock <b>' + i.s + '</b>' + (i.sm ? ' · mínimo ' + i.sm : '')}${i.cb ? ' · código ' + esc(i.cb) : ''}</div></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><input id="pr-${i.id}" data-keep type="number" inputmode="numeric" min="1" placeholder="Precio" style="width:90px" value="${S.f['pr-' + i.id] === undefined ? i.p : fv('pr-' + i.id)}"><button class="btn-line" data-act="pr_set" data-id="${i.id}">Cambiar precio</button><input id="cb-${i.id}" data-keep autocomplete="off" placeholder="Código de barras" style="width:150px" value="${S.f['cb-' + i.id] === undefined ? esc(i.cb) : fv('cb-' + i.id)}"><button class="btn-line" data-act="cb_set" data-id="${i.id}">Guardar código</button>
     <input id="sq-${i.id}" data-keep type="number" inputmode="numeric" placeholder="Cant." style="width:80px" value="${fv('sq-' + i.id)}">
-    ${i.s == null ? `<button class="btn" data-act="sk_set" data-id="${i.id}">Controlar</button>` : `<button class="btn-ok" data-act="sk_add" data-id="${i.id}">+ Entrada</button><button class="btn-line" data-act="sk_set" data-id="${i.id}">Contar</button><button class="btn-line" data-act="sk_min" data-id="${i.id}">Mín.</button><button class="btn-bad" data-act="sk_off" data-id="${i.id}">Quitar</button>`}</div></div>`).join('') || '<p class="mut">Sin productos.</p>'}</div>`;
+    ${i.s == null ? `<button class="btn" data-act="sk_set" data-id="${i.id}">Controlar</button>` : `<button class="btn-ok" data-act="sk_add" data-id="${i.id}">+ Entrada</button><button class="btn-line" data-act="sk_set" data-id="${i.id}">Contar</button><button class="btn-line" data-act="sk_min" data-id="${i.id}">Mín.</button><button class="btn-bad" data-act="sk_off" data-id="${i.id}" title="Deja de controlar el stock (el producto sigue en la carta)">Quitar stock</button>`}${borrarBtn(i)}</div></div>`).join('') || '<p class="mut">Sin productos.</p>'}</div>`;
 }
 /* ---------- Ventas de tortas: encargos con abonos, datos del cliente y calendario de entregas ---------- */
 const TMET = ['Efectivo', 'Tarjeta', 'Transferencia'];
@@ -2537,6 +2542,14 @@ document.addEventListener('click', async e => {
           if (u.error && /desglose|retiro_efectivo|gastos_total|propinas_pagadas|pago_propinas/i.test(u.error.message || '')) u = await sb.from('resto_turnos').update({ ...base, nota: [t.nota, nota, 'Cierre: ' + (dnTxt(des.efectivo) || 'sin efectivo') + ' · tarjetas ' + money(tj) + ' · transferencias ' + money(tr), 'Quedó en caja: ' + (dnTxt(deja) || 'nada') + ' · efectivo de ventas retirado ' + money(retiro) + (r.gt ? ' · gastos ' + money(r.gt) : '') + (r.rt ? ' · retiros ' + money(r.rt) : ''), r.pp ? 'Propinas pagadas: ' + pagoProp.map(x => x.n + ' ' + money(x.m)).join(', ') : ''].filter(Boolean).join(' | ') }).eq('id', t.id);
           if (!fallo(u)) { await sb.from('resto_sesiones').update({ salida: new Date().toISOString() }).eq('turno_id', t.id).is('salida', null); S.ses = null; S.f = {}; S.th = null; }
           }
+        }
+      }
+      else if (a === 'invdel') {
+        const it = L().menu.find(x => x.id === d.id);
+        if (!esAdm()) alert('Solo la administradora puede borrar productos.');
+        else if (it && confirm('¿Borrar «' + it.n + '» (' + money(it.p) + (it.s == null ? '' : ', stock ' + it.s) + ')?\n\nSe quita de la carta y del inventario. Las ventas ya hechas no cambian. No se puede deshacer.')) {
+          await sb.from('resto_recetas').delete().eq('menu_id', it.id);
+          if (!fallo(await sb.from('resto_menu').delete().eq('id', it.id))) { ['pr-', 'cb-', 'sq-', 'sqb-'].forEach(k => delete S.f[k + it.id]); await cargar(); toast('Producto borrado · ' + it.n, 'tk-l'); }
         }
       }
       else if (a === 'sk_set' || a === 'sk_add' || a === 'sk_min' || a === 'sk_off') {
