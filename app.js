@@ -1402,10 +1402,10 @@ const MOTIVO = { compra: 'Compra', uso: 'Uso', merma: 'Merma', conteo: 'Conteo' 
 async function facArchivo(file) {
   if (file.type === 'application/pdf') { if (file.size > 5e6) throw new Error('El PDF es muy grande (máximo 5 MB).'); return { blob: file, tipo: 'application/pdf' }; }
   if (!/^image\//.test(file.type)) throw new Error('Elige una foto o un PDF de la factura.');
-  const bmp = await createImageBitmap(file), k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-  const blob = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('No se pudo procesar la foto')), 'image/jpeg', 0.85));
+  const blob = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('No se pudo procesar la foto')), 'image/jpeg', 0.8));
   return { blob, tipo: 'image/jpeg' };
 }
 const aBase64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('No se pudo leer el archivo')); r.readAsDataURL(blob); });
@@ -1419,10 +1419,13 @@ async function escanearFactura(inp) {
     const { data } = await sb.auth.getSession();
     const h = { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + (data.session ? data.session.access_token : '') };
     if (RTOK) h['x-rol-token'] = RTOK;
-    const r = await fetch(SB_URL + '/functions/v1/resto-factura', { method: 'POST', headers: h, body: JSON.stringify({ datos, tipo }) });
+    const ac = new AbortController(), tmo = setTimeout(() => ac.abort(), 120000);
+    let r; try { r = await fetch(SB_URL + '/functions/v1/resto-factura', { method: 'POST', headers: h, body: JSON.stringify({ datos, tipo }), signal: ac.signal }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'La lectura tardó demasiado. Revisa la conexión a internet e intenta de nuevo (mejor con wifi).' : 'No se pudo enviar la factura. Revisa la conexión a internet e intenta de nuevo.'); }
+    finally { clearTimeout(tmo); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const msg = { ilegible: 'No se pudo leer la factura. Saca otra foto con buena luz, derecha y que se vea completa.', solo_admin: 'Solo la administradora puede escanear facturas.', sin_clave: 'Falta configurar la IA en Supabase. Avisa a Protech.', formato: 'Ese tipo de archivo no sirve. Usa una foto (JPG/PNG) o un PDF.', archivo: 'El archivo es muy grande.' }[j.error];
+      const msg = { ilegible: 'No se pudo leer la factura. Saca otra foto con buena luz, derecha y que se vea completa.', solo_admin: 'Solo la administradora puede escanear facturas.', sin_clave: 'La lectura de facturas aún no está activada (falta la clave de IA en Supabase). Avisa a Protech.', ia: 'La IA no respondió. Intenta de nuevo en un momento.', formato: 'Ese tipo de archivo no sirve. Usa una foto (JPG/PNG) o un PDF.', archivo: 'El archivo es muy grande.' }[j.error];
       alert(msg || (r.status === 404 ? 'Falta publicar la función resto-factura en Supabase. Avisa a Protech.' : 'No se pudo leer la factura (' + (j.error || r.status) + '). Intenta de nuevo.'));
       return;
     }
