@@ -1398,12 +1398,71 @@ function bitHTML() {
 const numD = k => { const v = String(S.f[k] ?? '').replace(',', '.').trim(); return v !== '' && !isNaN(+v) ? +v : null; };
 const bajoIns = () => ((D && D.insumos) || []).filter(i => i.on && i.s <= i.sm);
 const MOTIVO = { compra: 'Compra', uso: 'Uso', merma: 'Merma', conteo: 'Conteo' };
+/* ---- Escanear factura de compra: la IA (función resto-factura) lee la foto o PDF; la administradora revisa cada línea y la ingresa ---- */
+async function facArchivo(file) {
+  if (file.type === 'application/pdf') { if (file.size > 5e6) throw new Error('El PDF es muy grande (máximo 5 MB).'); return { blob: file, tipo: 'application/pdf' }; }
+  if (!/^image\//.test(file.type)) throw new Error('Elige una foto o un PDF de la factura.');
+  const bmp = await createImageBitmap(file), k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('No se pudo procesar la foto')), 'image/jpeg', 0.85));
+  return { blob, tipo: 'image/jpeg' };
+}
+const aBase64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('No se pudo leer el archivo')); r.readAsDataURL(blob); });
+async function escanearFactura(inp) {
+  const f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  if (!esAdm()) { alert('El inventario de producción lo maneja la administradora.'); return; }
+  S.facLee = true; render();
+  try {
+    const { blob, tipo } = await facArchivo(f), datos = await aBase64(blob);
+    const { data } = await sb.auth.getSession();
+    const h = { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + (data.session ? data.session.access_token : '') };
+    if (RTOK) h['x-rol-token'] = RTOK;
+    const r = await fetch(SB_URL + '/functions/v1/resto-factura', { method: 'POST', headers: h, body: JSON.stringify({ datos, tipo }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = { ilegible: 'No se pudo leer la factura. Saca otra foto con buena luz, derecha y que se vea completa.', solo_admin: 'Solo la administradora puede escanear facturas.', sin_clave: 'Falta configurar la IA en Supabase. Avisa a Protech.', formato: 'Ese tipo de archivo no sirve. Usa una foto (JPG/PNG) o un PDF.', archivo: 'El archivo es muy grande.' }[j.error];
+      alert(msg || (r.status === 404 ? 'Falta publicar la función resto-factura en Supabase. Avisa a Protech.' : 'No se pudo leer la factura (' + (j.error || r.status) + '). Intenta de nuevo.'));
+      return;
+    }
+    Object.keys(S.f).filter(k => /^f[al]-/.test(k)).forEach(k => delete S.f[k]);
+    const pv = (D.provs || []).find(p => norm(p.n) === norm(j.proveedor));
+    S.fac = { rut: j.rut || '', fecha: j.fecha || '', total: j.total || 0, n: j.lineas.length, desc: j.lineas.map(l => l.descripcion) };
+    Object.assign(S.f, { 'fa-prov': pv ? pv.n : j.proveedor || '', 'fa-tipo': j.tipo || 'Factura', 'fa-num': j.numero || '', 'fa-pago': 'otro' });
+    j.lineas.forEach((l, k) => Object.assign(S.f, { ['fl-i-' + k]: l.insumo_id || 'nuevo', ['fl-n-' + k]: l.nombre_sugerido || l.descripcion, ['fl-u-' + k]: l.unidad || 'un', ['fl-q-' + k]: String(l.cantidad || ''), ['fl-m-' + k]: String(l.total || '') }));
+    toast('Factura leída · revisa cada línea antes de ingresarla', 'tk-l');
+  } catch (e) { alert(e.message || 'No se pudo leer la factura.'); }
+  finally { S.facLee = false; render(); }
+}
+function facHTML() {
+  const F = S.fac; if (!F) return '';
+  const ins = D.insumos.filter(i => i.on).sort(porNombre), tipo = GTIPOS.includes(S.f['fa-tipo']) ? S.f['fa-tipo'] : 'Factura';
+  let suma = 0;
+  const filas = F.desc.map((d, k) => {
+    const sel = S.f['fl-i-' + k] || 'nuevo', i = ins.find(x => x.id === sel), salta = sel === 'saltar';
+    if (!salta) suma += Math.round(+S.f['fl-m-' + k] || 0);
+    return `<div style="border-top:1px solid var(--line);padding:8px 0;display:grid;gap:6px;${salta ? 'opacity:.5' : ''}"><div class="mut">En la factura: <b style="color:var(--ink)">${esc(d)}</b></div>
+      <select id="fl-i-${k}" data-keep><option value="nuevo" ${sel === 'nuevo' ? 'selected' : ''}>➕ Crear insumo nuevo</option><option value="saltar" ${salta ? 'selected' : ''}>✖ No ingresar esta línea</option>${ins.map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.n)} (${esc(unTxt(x.u))})</option>`).join('')}</select>
+      ${salta ? '' : `${sel === 'nuevo' ? `<div style="display:flex;gap:6px"><input id="fl-n-${k}" data-keep placeholder="Nombre del insumo nuevo" value="${fv('fl-n-' + k)}" style="flex:1"><select id="fl-u-${k}" data-keep style="width:130px">${UNIDADES.map(([u, n]) => `<option value="${u}" ${(S.f['fl-u-' + k] || 'un') === u ? 'selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}
+      <div style="display:flex;gap:6px;align-items:center"><input id="fl-q-${k}" data-keep inputmode="decimal" placeholder="Cantidad" value="${fv('fl-q-' + k)}" style="width:110px"><span class="mut">${esc(unTxt(i ? i.u : S.f['fl-u-' + k] || 'un'))}</span><span style="flex:1"></span><span class="mut">Total $</span><input id="fl-m-${k}" data-keep type="number" inputmode="numeric" min="1" placeholder="Total" value="${fv('fl-m-' + k)}" style="width:120px"></div>`}</div>`;
+  }).join('');
+  return `<div class="card" style="margin-bottom:12px;display:grid;gap:8px;border:2px solid var(--gold)"><b>Revisar factura escaneada</b>
+    <p class="mut" style="margin:0">Revisa que cada producto calce con el insumo correcto, la cantidad en su unidad y el total con IVA. Nada se guarda hasta que toques "Ingresar factura".</p>
+    <div style="display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label class="mut">Proveedor<input id="fa-prov" data-keep value="${fv('fa-prov')}" list="fa-pvl"></label><datalist id="fa-pvl">${(D.provs || []).map(p => `<option value="${esc(p.n)}">`).join('')}</datalist>
+      <label class="mut">Documento<select id="fa-tipo" data-keep>${GTIPOS.map(x => `<option ${x === tipo ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      ${tipo !== 'Sin documento' ? `<label class="mut">Número<input id="fa-num" data-keep value="${fv('fa-num')}"></label>` : ''}
+      <label class="mut">Se pagó con<select id="fa-pago" data-keep><option value="otro" ${S.f['fa-pago'] !== 'caja' ? 'selected' : ''}>Otro medio (no sale de la caja)</option><option value="caja" ${S.f['fa-pago'] === 'caja' ? 'selected' : ''}>Dinero de la caja${D.turno ? '' : ' (la caja está cerrada)'}</option></select></label></div>
+    <p class="mut" style="margin:0">${F.rut ? 'RUT ' + esc(F.rut) + ' · ' : ''}${F.fecha ? 'Fecha ' + esc(F.fecha) + ' · ' : ''}Total del documento: <b>${F.total ? money(F.total) : 'no se leyó'}</b> · suma de las líneas: <b style="color:${F.total && Math.abs(suma - F.total) > Math.max(50, F.total * 0.01) ? 'var(--bad)' : 'inherit'}">${money(suma)}</b></p>
+    ${filas}
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-ok" data-act="facok">Ingresar factura</button><button class="btn-line" data-act="facno">Descartar</button></div></div>`;
+}
 function insumosHTML() {
   const ins = D.insumos.filter(i => i.on), bajos = bajoIns(), valor = ins.reduce((a, i) => a + (i.cu != null ? i.cu * i.s : 0), 0);
   const nm2 = id => (D.insumos.find(i => i.id === id) || {}).n || 'Insumo';
   const un2 = id => (D.insumos.find(i => i.id === id) || {}).u || 'un';
   const tipo = GTIPOS.includes(S.f['c-tipo']) ? S.f['c-tipo'] : 'Boleta';
-  return `<h2>Inventario de producción</h2>
+  return `<h2>Inventario de producción</h2>${facHTML()}
   <p class="mut" style="margin:-6px 0 12px">Aquí van los insumos que compras para producir lo que vendes: mermeladas, tarros de duraznos, cremas, harinas, etc. Es aparte de la carta, que solo tiene los productos de venta.</p>
   ${D.insErr ? '<div class="card" style="color:var(--bad);margin-bottom:12px">No se pudo leer el inventario de producción. Falta ejecutar la migración resto_migracion_insumos.sql en Supabase.</div>' : ''}
   ${bajos.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--warn)"><b>Hay que comprar</b>${bajos.map(i => `<div class="row"><span>${esc(i.n)}</span><b style="color:var(--bad)">${fmtQ(i.s)} ${esc(unTxt(i.u))}</b></div>`).join('')}</div>` : ''}
@@ -1415,7 +1474,10 @@ function insumosHTML() {
       <input id="i-s" data-keep inputmode="decimal" placeholder="Cantidad que tienes ahora (opcional)" value="${fv('i-s')}">
       <input id="i-min" data-keep inputmode="decimal" placeholder="Avisar cuando quede (opcional)" value="${fv('i-min')}">
       <button class="btn-ok" data-act="insadd">Agregar insumo</button></div>
-    <div class="card" style="display:grid;gap:8px"><b>Registrar compra</b>
+    <div class="card" style="display:grid;gap:8px;border:2px solid var(--gold)"><b>📷 Escanear factura de compra</b>
+      <p class="mut" style="margin:0">Saca una foto a la factura o boleta (o sube el PDF). Robi lee el proveedor, el número y cada producto; tú revisas y recién ahí se suma al stock.</p>
+      ${S.facLee ? '<p style="margin:0"><b>Leyendo la factura…</b> <span class="mut">puede tardar unos segundos</span></p>' : `<label class="btn" style="cursor:pointer;text-align:center">📷 Escanear factura<input type="file" accept="image/*,application/pdf" hidden data-factura="1"></label>`}</div>
+    <div class="card" style="display:grid;gap:8px"><b>Registrar compra a mano</b>
       <label class="mut">Insumo<select id="c-ins" data-keep><option value="">Elige el insumo…</option>${ins.map(i => `<option value="${i.id}" ${S.f['c-ins'] === i.id ? 'selected' : ''}>${esc(i.n)} (${esc(unTxt(i.u))})</option>`).join('')}</select></label>
       <input id="c-q" data-keep inputmode="decimal" placeholder="Cantidad comprada" value="${fv('c-q')}">
       <input id="c-m" data-keep type="number" inputmode="numeric" min="1" placeholder="Total pagado ($)" value="${fv('c-m')}">
@@ -1870,6 +1932,7 @@ async function subirFoto(inp) {
 }
 document.addEventListener('change', e => {
   if (e.target && e.target.dataset && e.target.dataset.foto) { subirFoto(e.target); return; }
+  if (e.target && e.target.dataset && e.target.dataset.factura) { escanearFactura(e.target); return; }
   if (e.target.dataset && e.target.dataset.act === 'robi-auto') { robiLS('pr-robi-auto', e.target.checked ? '1' : null); if (e.target.checked) { robiLS('pr-robi-ya', '1'); robiHablar(robiBurbuja().m.txt); } else window.Robi.voz.callar(); return; }
   if (e.target.dataset && 'keep' in e.target.dataset) S.f[e.target.id] = e.target.value;
   if (e.target.id === 'metodo') { S.metodo = e.target.value; render(); }
@@ -1877,6 +1940,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'pedonde') { S.peDonde = e.target.value; render(); }
   if (e.target.id === 'garz') { S.garzon = e.target.value; render(); }
   if (e.target.id === 'cmg') render();
+  if (/^fl-[ium]-\d+$/.test(e.target.id) || e.target.id === 'fa-tipo' || e.target.id === 'fa-pago') render();
   if (e.target.id === 'g-tipo' || e.target.id === 'c-tipo' || e.target.id === 'c-pago' || e.target.id === 'bit-t' || e.target.id === 'd-tipo' || e.target.id === 'c-corte') render();
   if (e.target.dataset && e.target.dataset.act === 'propina') {
     /* quitar o dejar la propina ya no necesita autorización: la decide el garzón */
@@ -2341,6 +2405,39 @@ document.addEventListener('click', async e => {
           let r = await sb.from('resto_turnos').insert({ ...base, desglose_apertura: desg });
           if (r.error && /desglose/i.test(r.error.message || '')) r = await sb.from('resto_turnos').insert({ ...base, nota: 'Sencillo inicial: ' + (dnTxt(desg) || 'sin detalle') });
           if (!fallo(r)) { S.f = {}; S.th = null; }
+        }
+      }
+      else if (a === 'facno') { if (confirm('¿Descartar la factura escaneada? No se ingresa nada.')) { S.fac = null; Object.keys(S.f).filter(k => /^f[al]-/.test(k)).forEach(k => delete S.f[k]); } }
+      else if (a === 'facok') {
+        const F = S.fac, tipo = GTIPOS.includes(S.f['fa-tipo']) ? S.f['fa-tipo'] : 'Factura', num = (S.f['fa-num'] || '').trim(), prov = (S.f['fa-prov'] || '').trim(), caja = S.f['fa-pago'] === 'caja';
+        const ls = F ? F.desc.map((d, k) => ({ d, k, sel: S.f['fl-i-' + k] || 'nuevo', n: (S.f['fl-n-' + k] || '').trim(), u: S.f['fl-u-' + k] || 'un', q: numD('fl-q-' + k), m: Math.round(+S.f['fl-m-' + k] || 0) })).filter(l => l.sel !== 'saltar') : [];
+        const mal = ls.find(l => !(l.q > 0) || !(l.m > 0) || (l.sel === 'nuevo' && !l.n));
+        const nuevos = ls.filter(l => l.sel === 'nuevo'), tot = ls.reduce((s, l) => s + l.m, 0);
+        if (!esAdm()) alert('El inventario de producción lo maneja la administradora.');
+        else if (!F || !ls.length) alert('No hay líneas para ingresar.');
+        else if (mal) alert('Revisa la línea «' + mal.d + '»: ' + (mal.sel === 'nuevo' && !mal.n ? 'falta el nombre del insumo nuevo.' : !(mal.q > 0) ? 'falta la cantidad.' : 'falta el total.'));
+        else if (!prov) alert('Escribe el proveedor.');
+        else if (tipo !== 'Sin documento' && !num) alert('Escribe el número de la ' + tipo.toLowerCase() + '.');
+        else if (caja && !D.turno) alert('La caja está cerrada: no se puede pagar con dinero de la caja. Elige "Otro medio" o abre la caja.');
+        else if (new Set(nuevos.map(l => norm(l.n))).size < nuevos.length) alert('Hay dos insumos nuevos con el mismo nombre. Elige el insumo existente o cambia el nombre.');
+        else if (confirm('¿Ingresar ' + tipo.toLowerCase() + (num && tipo !== 'Sin documento' ? ' N° ' + num : '') + ' de ' + prov + '?\n\n' + ls.map(l => '• ' + fmtQ(l.q) + ' ' + unTxt(l.sel === 'nuevo' ? l.u : (D.insumos.find(x => x.id === l.sel) || {}).u || 'un') + ' de ' + (l.sel === 'nuevo' ? l.n + ' (nuevo)' : (D.insumos.find(x => x.id === l.sel) || {}).n) + ' · ' + money(l.m)).join('\n') + '\n\nTotal ' + money(tot) + (caja ? ' pagado con dinero de la caja' : ''))) {
+          const mover = (id, delta, motivo, extra) => sb.rpc('resto_insumo_mover', { p_insumo: id, p_delta: delta, p_motivo: motivo, p_por: S.quien || 'Administradora', ...(extra || {}) });
+          let ok = 0; const errores = [];
+          for (const l of ls) {
+            let id = l.sel;
+            if (id === 'nuevo') {
+              const ya = D.insumos.find(x => x.on && norm(x.n) === norm(l.n));
+              if (ya) id = ya.id;
+              else { const r = await sb.from('resto_insumos').insert({ local_id: D.id, nombre: l.n, unidad: l.u, stock: 0, stock_min: 0 }).select('id').single(); if (r.error) { errores.push(l.n + ': ' + r.error.message); continue; } id = r.data.id; }
+            }
+            const r = await mover(id, l.q, 'compra', { p_costo: l.m, p_tipo: tipo, p_num: tipo === 'Sin documento' ? null : num, p_prov: prov, p_caja: caja });
+            if (r.error) errores.push(l.d + ': ' + r.error.message); else ok++;
+          }
+          if (ok && caja) fallo(await sb.from('resto_gastos').insert({ local_id: D.id, turno_id: D.turno.id, tipo, numero: tipo === 'Sin documento' ? null : num, proveedor: prov, detalle: 'Compra de insumos (factura escaneada): ' + ls.map(l => l.sel === 'nuevo' ? l.n : (D.insumos.find(x => x.id === l.sel) || {}).n).join(', ').slice(0, 300), monto: tot, registrado_por: S.quien || 'Administradora' }));
+          if (ok && !(D.provs || []).some(p => norm(p.n) === norm(prov))) await sb.from('resto_proveedores').insert({ local_id: D.id, nombre: prov, nota: S.fac.rut ? 'RUT ' + S.fac.rut : null });
+          if (errores.length) alert('Se ingresaron ' + ok + ' de ' + ls.length + ' líneas. No se pudo ingresar:\n' + errores.join('\n') + '\n\nRegístralas a mano en "Registrar compra a mano".');
+          S.fac = null; Object.keys(S.f).filter(k => /^f[al]-/.test(k)).forEach(k => delete S.f[k]);
+          await cargar(); if (ok) toast('Factura ingresada · ' + ok + ' producto' + (ok === 1 ? '' : 's') + ' · ' + prov, 'tk-l');
         }
       }
       else if (['insadd', 'inscompra', 'insuso', 'insmerma', 'inscont', 'insmin', 'insoff'].includes(a) && esAdm()) {
