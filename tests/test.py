@@ -1201,4 +1201,36 @@ def MV3(pg):
     check('MV3: en PC no hay barra inferior y sí la de arriba', not pg.locator('.bnav').is_visible() and pg.locator('header nav').is_visible())
 e=run({'email':'u','role':'','db':db_roles()},MV3,LS_ADM); print('ERR MV3',e)
 
+# ---- RRHH desde Resto (046): "Mi asistencia" del garzón y panel de la administradora ----
+def geo(pg, lat, lng, acc=10):
+    pg.evaluate("([a,b,c])=>{ navigator.geolocation.watchPosition=(ok)=>{ setTimeout(()=>ok({coords:{latitude:a,longitude:b,accuracy:c}}),20); return 1; }; navigator.geolocation.clearWatch=()=>{}; }", [lat,lng,acc])
+ASIS={'ok':True,'nombre':'Ana','cargo':'Garzón','geo':True,'radio':80,'hoy':{'c':'M','n':'Mañana','i':'07:00','f':'15:00'},'semana':[{'dia':'2026-12-18','turno':{'n':'Mañana','i':'07:00','f':'15:00'}},{'dia':'2026-12-19','turno':None}],'marcas':[]}
+def RH1(pg):
+    pg.evaluate("RRHH_LOCALES.push('L1'); render()"); pg.wait_for_timeout(300)
+    check('RH1: el garzón ve la pestaña Mi asistencia', pg.locator('[data-act="tab"][data-v="asis"]').count()==1)
+    pg.click('[data-act="tab"][data-v="asis"]'); pg.wait_for_timeout(400)
+    t=pg.inner_text('#app')
+    check('RH1: muestra su turno de hoy y su semana', 'Mañana · 07:00–15:00' in t and 'Mis turnos de la semana' in t)
+    geo(pg, -33.68, -71.21); pg.click('[data-act="asis-marcar"][data-t="entrada"]'); pg.wait_for_timeout(700)
+    t=pg.inner_text('#app')
+    check('RH1: dentro del local marca la entrada', 'Entrada marcada' in t and len(pg.evaluate('window.__DB.rrhh_marcaciones||[]'))==1)
+    check('RH1: la marca queda en su día', 'Entrada ' in t)
+    geo(pg, -33.70, -71.21); pg.click('[data-act="asis-marcar"][data-t="salida"]'); pg.wait_for_timeout(700)
+    check('RH1: lejos del local no deja marcar y dice la distancia', 'Debes estar a menos de 80 m' in pg.inner_text('#app') and len(pg.evaluate('window.__DB.rrhh_marcaciones'))==1)
+e=run({'email':'u','role':'','db':db_roles(caja=False),'asis':ASIS},RH1,LS_ANA); print('ERR RH1',e)
+def RH2(pg):
+    pg.evaluate("RRHH_LOCALES.push('L1'); render()"); pg.wait_for_timeout(300); pg.click('[data-act="tab"][data-v="asis"]'); pg.wait_for_timeout(400)
+    t=pg.inner_text('#app')
+    check('RH2: sin ubicación del local avisa y no muestra botones', 'aún no configuró su ubicación' in t and pg.locator('[data-act="asis-marcar"]').count()==0)
+a2=dict(ASIS); a2['geo']=False
+e=run({'email':'u','role':'','db':db_roles(caja=False),'asis':a2},RH2,LS_ANA); print('ERR RH2',e)
+def RH3(pg):
+    pg.evaluate("RRHH_LOCALES.push('L1'); render()"); pg.wait_for_timeout(300); pg.click('[data-act="tab"][data-v="garz"]'); pg.wait_for_timeout(600)
+    t=pg.inner_text('#app')
+    check('RH3: la administradora ve quién entró tarde', 'Ana' in t and '12 min tarde' in t)
+    check('RH3: ve lo que falta para que RRHH funcione', 'ubicación del local' in t and 'sin turnos esta semana' in t and 'sin sueldo' in t)
+    check('RH3: la administradora no tiene la pestaña Mi asistencia', pg.locator('[data-act="tab"][data-v="asis"]').count()==0)
+PANEL={'ok':True,'activos':2,'hoy':[{'nombre':'Ana','turno':'Mañana','inicio':'07:00','fin':'15:00','entrada':'07:12','salida':None,'atraso':12,'tolerancia':5},{'nombre':'Beto','turno':'Tarde','inicio':'14:00','fin':'22:00','entrada':None,'salida':None,'atraso':None,'tolerancia':5}],'falta':{'ubicacion':True,'sin_rut':['Beto'],'sin_sueldo':['Ana','Beto'],'sin_turno_semana':['Beto']}}
+e=run({'email':'u','role':'','db':db_roles(),'panel':PANEL},RH3,LS_ADM); print('ERR RH3',e)
+
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

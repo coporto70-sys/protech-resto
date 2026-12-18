@@ -35,7 +35,7 @@ const TABS = { admin: ['mesas', 'cocina', 'cafe', 'resv', 'turno', 'caja', 'tort
 TABS.ingeniero = TABS.admin; /* Carlos Oporto (Ingeniero de Software): ve todos los paneles */
 /* Tramos: Resto se activa por etapas. La administradora ve solo las pestañas de su tramo y de los anteriores; las demás quedan con candado.
    Solo Protech (el ingeniero) cambia el tramo del local. Sin tramo definido (migración 027) todo queda abierto. */
-const TAB_NOM = { mesas: 'Mesas', cocina: 'Cocina', cafe: 'Cafetería', carta: 'Carta y mesas', garz: 'Garzones', turno: 'Caja', caja: 'Ventas', tortas: 'Ventas de tortas', resumen: 'Resumen', coms: 'Comandas', inv: 'Inventario', resv: 'Reservas', bit: 'Registro de cambios', prod: 'Inventario de producción', abast: 'Compras y recetas' };
+const TAB_NOM = { mesas: 'Mesas', cocina: 'Cocina', cafe: 'Cafetería', carta: 'Carta y mesas', garz: 'Garzones', asis: 'Mi asistencia', turno: 'Caja', caja: 'Ventas', tortas: 'Ventas de tortas', resumen: 'Resumen', coms: 'Comandas', inv: 'Inventario', resv: 'Reservas', bit: 'Registro de cambios', prod: 'Inventario de producción', abast: 'Compras y recetas' };
 const TRAMOS = [
   { n: 1, nombre: 'Salir a vender', tabs: ['mesas', 'cocina', 'cafe', 'carta', 'garz'] },
   { n: 2, nombre: 'Cuadrar el día', tabs: ['turno', 'caja', 'tortas', 'resumen', 'coms', 'inv'] },
@@ -67,7 +67,9 @@ const esGarzonRol = () => rolesOn() && S.rol === 'garzon';
 const mesaPropia = n => { const d = duenoMesa(n); return !esGarzonRol() || !d || d === S.quien; };
 const puedeVerMesa = n => mesaPropia(n) || cajaGarzon();
 const puedeCobrarEsta = n => puedeCobrarMesa() && puedeVerMesa(n);
-const misTabs0 = () => !rolesOn() ? TABS.admin : S.rol === 'garzon' && cajaGarzon() ? ['mesas', 'turno', 'tortas'] : (TABS[S.rol] || []);
+const misTabs00 = () => !rolesOn() ? TABS.admin : S.rol === 'garzon' && cajaGarzon() ? ['mesas', 'turno', 'tortas'] : (TABS[S.rol] || []);
+/* Los garzones de locales con RRHH tienen además "Mi asistencia" (marcar entrada y salida con GPS, ver sus turnos) */
+const misTabs0 = () => { const t = misTabs00(); return S.rol === 'garzon' && D && RRHH_LOCALES.includes(D.id) ? t.concat(['asis']) : t; };
 /* La administradora (y el ingeniero) ven las pestañas bloqueadas con candado; garzones y cocina simplemente no las ven */
 const misTabs = () => esAdm() ? misTabs0() : misTabs0().filter(k => !tabBloqueada(k));
 async function hpin(scope, pin) {
@@ -451,6 +453,7 @@ const TAB_ICO = (() => {
     garz: '<circle cx="9" cy="6" r="2.6"/><path d="M4 21v-4.5a5 5 0 0 1 10 0V21"/><path d="M13.5 11.2H21"/><path d="M15 11.2a2.3 2.3 0 0 1 4.5 0"/><path d="M9 13.5v3"/>',
     coms: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.6H9z"/><path d="M8.5 10h1M11.5 10h4M8.5 13.5h1M11.5 13.5h4M8.5 17h1M11.5 17h4"/>',
     carta: '<path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v14"/><path d="M6 9h3.5M6 12h3.5M14.5 9H18M14.5 12H18"/>',
+    asis: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>',
     bit: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 3.5V8h4.5"/><path d="M12 7.5V12l3 2"/>',
     admin: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.3-4.4"/>'
   };
@@ -501,7 +504,7 @@ function loginHTML() {
     <div class="hint">¿No tienes cuenta? Pídela a Protech: <a href="https://wa.me/56939473588" target="_blank" rel="noopener">WhatsApp +56 9 3947 3588</a>. Cada local ve solo sus propios datos.</div>`);
 }
 function shell(inner) {
-  const todas = [['mesas', 'Mesas'], ['cocina', 'Cocina'], ['cafe', 'Cafetería'], ['resv', 'Reservas'], ['turno', 'Caja'], ['caja', 'Ventas'], ['tortas', 'Ventas de tortas'], ['resumen', 'Resumen'], ['inv', 'Inventario' + (bajoStock().length ? ' ⚠' + bajoStock().length : '')], ['prod', 'Inventario de producción' + (bajoIns().length ? ' ⚠' + bajoIns().length : '')], ['abast', 'Compras y recetas' + (vencen().length ? ' ⚠' : '')], ['garz', 'Garzones'], ['coms', 'Comandas'], ['carta', 'Carta y mesas'], ['bit', 'Registro de cambios']];
+  const todas = [['mesas', 'Mesas'], ['cocina', 'Cocina'], ['cafe', 'Cafetería'], ['resv', 'Reservas'], ['turno', 'Caja'], ['caja', 'Ventas'], ['tortas', 'Ventas de tortas'], ['resumen', 'Resumen'], ['asis', 'Mi asistencia'], ['inv', 'Inventario' + (bajoStock().length ? ' ⚠' + bajoStock().length : '')], ['prod', 'Inventario de producción' + (bajoIns().length ? ' ⚠' + bajoIns().length : '')], ['abast', 'Compras y recetas' + (vencen().length ? ' ⚠' : '')], ['garz', 'Garzones'], ['coms', 'Comandas'], ['carta', 'Carta y mesas'], ['bit', 'Registro de cambios']];
   const tabs = todas.filter(t => misTabs().includes(t[0])).map(([k, n]) => tabBloqueada(k) ? [k, '🔒 ' + n] : [k, n]);
   if (S.admin) tabs.push(['admin', 'Admin Protech']);
   return `<header><div>${LOGO_TAZA}<div><b>${esc(L().name)}</b><small>Protech Resto</small></div></div>
@@ -514,7 +517,7 @@ const quienCorto = () => S.rol === 'ingeniero' ? 'Carlos Oporto · Ingeniero' : 
 /* ---------- Navegación en celular: barra inferior con las pestañas principales + "Más" ----------
    En pantallas chicas la barra de arriba se oculta y las pestañas quedan abajo, al alcance del pulgar.
    Si hay más de 5 pestañas, se muestran 4 (Mesas, Cocina, Caja, Inventario…) y el resto va en "Más". */
-const TAB_CORTO = { cafe: 'Cafetería', resv: 'Reservas', turno: 'Caja', caja: 'Ventas', tortas: 'Tortas', inv: 'Inventario', prod: 'Producción', abast: 'Compras', garz: 'Garzones', coms: 'Comandas', carta: 'Carta', bit: 'Registro', admin: 'Protech' };
+const TAB_CORTO = { cafe: 'Cafetería', resv: 'Reservas', turno: 'Caja', caja: 'Ventas', tortas: 'Tortas', inv: 'Inventario', prod: 'Producción', abast: 'Compras', garz: 'Garzones', asis: 'Asistencia', coms: 'Comandas', carta: 'Carta', bit: 'Registro', admin: 'Protech' };
 function bnavHTML(tabs) {
   if (tabs.length < 2) return '';
   const ks = tabs.map(t => t[0]), info = {};
@@ -909,7 +912,67 @@ const RRHH_URL = 'https://superpastel-rrhh.netlify.app/';
 const RRHH_LOCALES = ['acc13591-e235-400d-8f1b-3b5f4eea9944'];
 function rrhhCard() {
   if (!esAdm() || !(RRHH_LOCALES.includes(D.id) || esIng())) return '';
-  return `<div class="card" style="margin-bottom:12px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>👥 RRHH: asistencia, turnos y propinas</b><div class="mut">Fichas del personal, marcaje con GPS desde el celular (los garzones usan su mismo PIN de Resto), liquidaciones y propinas de cada garzón.</div></div><a class="btn" style="text-decoration:none" href="${RRHH_URL}" target="_blank" rel="noopener">Abrir RRHH ↗</a></div>`;
+  if (S.rrhhP === undefined) { S.rrhhP = null; sb.rpc('rrhh_panel_resto').then(r => { S.rrhhP = r && !r.error && r.data && r.data.ok ? r.data : false; if (S.view === 'garz') render(); }).catch(() => { S.rrhhP = false; }); }
+  const p = S.rrhhP, lnk = (h, t) => `<a class="btn-line" style="text-decoration:none;font-size:.8rem;padding:4px 10px" href="${RRHH_URL}#${h}" target="_blank" rel="noopener">${t} ↗</a>`;
+  let hoy = '', falta = '';
+  if (p && !p.sin_rrhh) {
+    const tol = (p.hoy[0] || {}).tolerancia || 5;
+    hoy = `<div style="margin-top:10px"><b>Hoy en el local</b>${p.hoy.length ? p.hoy.map(x => {
+      const est = x.entrada ? (x.atraso > tol ? `<span style="color:var(--bad)">entró ${x.entrada} · ${x.atraso} min tarde</span>` : `<span style="color:var(--ok,#15803d)">entró ${x.entrada}</span>`) : x.inicio ? '<span class="mut">sin marcar entrada</span>' : '';
+      return `<div class="row"><div>${esc(x.nombre)}<div class="mut">${x.turno ? esc(x.turno) + ' ' + esc(x.inicio || '') + '–' + esc(x.fin || '') : 'Sin turno asignado'}</div></div><div style="text-align:right">${est}${x.salida ? `<div class="mut">salió ${x.salida}</div>` : ''}</div></div>`; }).join('')
+      : '<p class="mut" style="margin:4px 0">Nadie tiene turno asignado hoy ni ha marcado.</p>'}</div>`;
+    const f = p.falta, it = [];
+    if (f.ubicacion) it.push(`📍 Falta guardar la <b>ubicación del local</b>: sin ella nadie puede marcar. Hazlo estando en el local. ${lnk('ajustes', 'Configurar')}`);
+    if (f.sin_turno_semana.length) it.push(`🗓 ${f.sin_turno_semana.length} sin turnos esta semana (${esc(f.sin_turno_semana.slice(0, 4).join(', '))}${f.sin_turno_semana.length > 4 ? '…' : ''}). ${lnk('turnos', 'Asignar turnos')}`);
+    if (f.sin_sueldo.length) it.push(`💵 ${f.sin_sueldo.length} sin sueldo en su ficha: no se pueden calcular las liquidaciones. ${lnk('personal', 'Completar fichas')}`);
+    if (f.sin_rut.length) it.push(`🪪 ${f.sin_rut.length} sin RUT en su ficha (lo piden el contrato y la liquidación). ${lnk('personal', 'Completar fichas')}`);
+    falta = it.length ? `<div style="margin-top:10px;padding:10px;border-radius:10px;background:#fff8e6;border:1px solid #f3d27a"><b>Para que RRHH funcione falta:</b>${it.map(x => `<div style="margin-top:6px">${x}</div>`).join('')}</div>` : '<div class="mut" style="margin-top:8px">✅ RRHH completo: ubicación, turnos y fichas al día.</div>';
+  }
+  return `<div class="card" style="margin-bottom:12px"><div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>👥 RRHH: asistencia, turnos, fichas y pagos</b><div class="mut">Los garzones marcan entrada y salida desde su celular en Resto (pestaña "Mi asistencia", con su mismo PIN y GPS).</div></div><a class="btn" style="text-decoration:none" href="${RRHH_URL}" target="_blank" rel="noopener">Abrir RRHH ↗</a></div>
+    ${p === null ? '<p class="mut">Cargando asistencia…</p>' : ''}${hoy}${falta}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${lnk('turnos', 'Turnos')}${lnk('asistencia', 'Asistencia del mes')}${lnk('remuneraciones', 'Liquidaciones')}${lnk('propinas', 'Propinas')}${lnk('vacaciones', 'Vacaciones y permisos')}</div></div>`;
+}
+/* ---------- Mi asistencia (garzón): marca con GPS desde su sesión de Resto, ve su turno y su semana ---------- */
+const DIAS_C = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+function asisHTML() {
+  if (S.asis === undefined) { S.asis = null; sb.rpc('rrhh_mi_asistencia').then(r => { S.asis = r && !r.error ? r.data : { ok: false, error: 'No se pudo cargar. Revisa tu conexión.' }; if (S.view === 'asis') render(); }).catch(() => { S.asis = { ok: false, error: 'No se pudo cargar. Revisa tu conexión.' }; render(); }); }
+  const x = S.asis;
+  if (!x) return '<h2>Mi asistencia</h2><p class="mut">Cargando…</p>';
+  if (!x.ok) return `<h2>Mi asistencia</h2><div class="card"><p>${esc(x.error || 'Este local aún no usa asistencia.')}</p><button class="btn-line" data-act="asis-recargar">Reintentar</button></div>`;
+  const ult = x.marcas[x.marcas.length - 1], dentro = ult && ult.tipo === 'entrada';
+  const hm = t => new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+  const tTxt = t => t ? `${esc(t.n)}${t.i ? ' · ' + esc(t.i) + '–' + esc(t.f) : ''}` : 'Libre';
+  const msg = S.asisMsg ? `<div class="card" style="margin-top:10px;border:2px solid ${S.asisMsg.ok ? '#16a34a' : 'var(--bad)'}">${esc(S.asisMsg.txt)}</div>` : '';
+  return `<h2>Mi asistencia</h2>
+  <div class="card"><div class="mut">Hola, ${esc(x.nombre)}</div>
+    <div style="font-size:1.15rem;margin:6px 0"><b>Hoy:</b> ${x.ausencia ? esc(x.ausencia) : tTxt(x.hoy)}</div>
+    ${x.marcas.length ? `<div class="mut">${x.marcas.map(m => (m.tipo === 'entrada' ? 'Entrada ' : 'Salida ') + hm(m.ts)).join(' · ')}</div>` : '<div class="mut">Aún no marcas hoy.</div>'}
+    ${x.geo ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+      <button class="btn" style="padding:16px;font-size:1.05rem${dentro ? ';opacity:.55' : ''}" data-act="asis-marcar" data-t="entrada" ${S.asisBusy ? 'disabled' : ''}>🟢 Marcar entrada</button>
+      <button class="btn" style="padding:16px;font-size:1.05rem${!dentro ? ';opacity:.55' : ''}" data-act="asis-marcar" data-t="salida" ${S.asisBusy ? 'disabled' : ''}>🔴 Marcar salida</button></div>
+      <p class="mut" style="margin:8px 0 0">${S.asisBusy ? '📍 Buscando tu ubicación…' : `Debes estar en el local (radio ${x.radio || 100} m) y con la ubicación del celular activada.`}</p>`
+      : '<p style="margin-top:10px">📍 El local aún no configuró su ubicación, así que todavía no se puede marcar. Avisa a la administradora.</p>'}
+  </div>${msg}
+  <div class="card" style="margin-top:12px"><b>Mis turnos de la semana</b>${(x.semana || []).map((d, i) => { const f = new Date(d.dia + 'T12:00:00'); return `<div class="row"><div>${i === 0 ? '<b>Hoy</b>' : DIAS_C[f.getDay()] + ' ' + f.getDate()}</div><div>${tTxt(d.turno)}</div></div>`; }).join('')}</div>`;
+}
+async function asisMarcar(tipo) {
+  if (S.asisBusy) return;
+  if (!navigator.geolocation) { S.asisMsg = { ok: false, txt: 'Este celular no permite obtener la ubicación.' }; render(); return; }
+  S.asisBusy = true; S.asisMsg = null; render();
+  const pos = await new Promise(res => {
+    let mejor = null; const fin = () => { navigator.geolocation.clearWatch(w); res(mejor); };
+    const w = navigator.geolocation.watchPosition(p => { if (!mejor || p.coords.accuracy < mejor.coords.accuracy) mejor = p; if (p.coords.accuracy <= 25) fin(); },
+      er => { S.asisMsg = { ok: false, txt: er.code === 1 ? 'Debes permitir la ubicación para marcar. Actívala en el navegador y vuelve a intentar.' : 'No se pudo obtener tu ubicación.' }; fin(); },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+    setTimeout(fin, 12000);
+  });
+  if (pos) {
+    const r = await sb.rpc('rrhh_marcar_sesion', { p_tipo: tipo, p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_acc: pos.coords.accuracy, p_disp: navigator.userAgent.slice(0, 180) });
+    const j = r && !r.error ? r.data : { ok: false, error: 'No se pudo marcar: ' + ((r && r.error && r.error.message) || 'sin conexión') };
+    S.asisMsg = j.ok ? { ok: true, txt: (tipo === 'entrada' ? '✅ Entrada' : '✅ Salida') + ' marcada a las ' + new Date(j.ts).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' (a ' + j.distancia + ' m del local).' } : { ok: false, txt: j.error };
+    if (j.ok) { S.asis = undefined; toast(S.asisMsg.txt, 'tk-l'); }
+  } else if (!S.asisMsg) S.asisMsg = { ok: false, txt: 'No se pudo obtener tu ubicación. Activa el GPS e inténtalo de nuevo.' };
+  S.asisBusy = false; render();
 }
 function garzHTML() {
   if (!S.rpd) S.rpd = fechaIso(new Date()); if (!S.rph) S.rph = S.rpd;
@@ -1685,7 +1748,7 @@ function renderInner(app) {
   restaurarRol();
   if (rolesOn() && !S.rol) { app.innerHTML = quienHTML(); return; }
   if (!S.admin || S.view !== 'admin') { if (!misTabs().includes(S.view)) S.view = misTabs()[0]; }
-  const v = { mesas: mesasHTML, cocina: cocinaHTML, cafe: cafeHTML, resv: resvHTML, turno: turnoHTML, inv: invHTML, prod: insumosHTML, abast: abastHTML, resumen: resumenHTML, caja: cajaHTML, tortas: tortasHTML, garz: garzHTML, coms: comsHTML, carta: cartaHTML, bit: bitHTML, admin: adminHTML }[S.view];
+  const v = { mesas: mesasHTML, cocina: cocinaHTML, cafe: cafeHTML, resv: resvHTML, turno: turnoHTML, inv: invHTML, prod: insumosHTML, abast: abastHTML, resumen: resumenHTML, caja: cajaHTML, tortas: tortasHTML, garz: garzHTML, asis: asisHTML, coms: comsHTML, carta: cartaHTML, bit: bitHTML, admin: adminHTML }[S.view];
   const bloq = tabBloqueada(S.view) && !veTodo();
   const aviso = tabBloqueada(S.view) && veTodo() ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--brand)">🔒 Esta pestaña está <b>bloqueada para la administradora</b> (el local está en el tramo ${D.tramo}). Tú la ves completa como Protech.</div>` : '';
   const pasos = S.view === 'mesas' && esAdm() && S.mesa === null && !S.mos ? pasosHTML() : '';
@@ -2088,12 +2151,12 @@ document.addEventListener('click', async e => {
       if (S.autPend) { if ('propina' in S.autPend) S.propina = S.autPend.propina; if ('pct' in S.autPend) S.propPct = S.autPend.pct; }
       S.autForm = null; S.autPend = null; S.autErr = ''; delete S.f['aut-pin']; render(); return;
     }
-    if (a === 'cambiar') { await endSes(); if (RTOK) { try { await sb.rpc('resto_logout'); } catch (e) {} } S.rol = null; S.quien = ''; S.qk = null; S.mesa = null; S.garzon = ''; olvidarRol(); render(); return; }
+    if (a === 'cambiar') { S.asis = undefined; S.asisMsg = null; await endSes(); if (RTOK) { try { await sb.rpc('resto_logout'); } catch (e) {} } S.rol = null; S.quien = ''; S.qk = null; S.mesa = null; S.garzon = ''; olvidarRol(); render(); return; }
     if (a === 'logout') { S.saliendo = true; EX = null; EXA = null; await endSes(); if (RTOK) { try { await sb.rpc('resto_logout'); } catch (e) {} } S.rol = null; S.quien = ''; S.qk = null; olvidarRol(); if (rt) { sb.removeChannel(rt); rt = null; } if (rt2) { sb.removeChannel(rt2); rt2 = null; } await sb.auth.signOut(); S.user = null; D = null; S.mesa = null; S.admin = false; S.av = { locales: [], cargado: false, msg: '', err: '' }; S.saliendo = false; render(); return; }
     if (a === 'rec') { S.rc = d.v; render(); return; }
     if (a === 'activarsonido') { ctx(); sonarListo(); pantalla(); setTimeout(render, 400); return; }
     if (a === 'navmas') { S.navMas = !S.navMas; render(); return; }
-    if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') S.rp = null; if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
+    if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') { S.rp = null; S.rrhhP = undefined; } if (d.v === 'asis') { S.asis = undefined; S.asisMsg = null; } if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
     else if (a === 'mesa') { S.an = null; S.anp = null; delete S.f['bus-mos']; S.mesa = +d.n; S.cart = {}; S.note = ''; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'volver') { S.an = null; S.anp = null; delete S.f['bus-mos']; if (S.back) { S.view = S.back; S.back = null; } S.mesa = null; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'inc') { const it = L().menu.find(x => x.id === d.id); if (!(it && it.s != null && (S.cart[d.id] || 0) >= it.s)) S.cart[d.id] = (S.cart[d.id] || 0) + 1; }
@@ -2107,6 +2170,8 @@ document.addEventListener('click', async e => {
     else if (a === 'mosvolver') { delete S.f['bus-mos']; Object.keys(S.f).forEach(k => { if (k.startsWith('bq-')) delete S.f[k]; }); if (S.back && S.back !== 'mesas') S.view = S.back; S.back = null; S.mos = false; S.cart = {}; S.propina = true; resetCobro(); }
     else if (a === 'nuevoped') { S.np = { tipo: d.t }; S.f = {}; }
     else if (a === 'cancelnp') { S.np = null; S.f = {}; }
+    else if (a === 'asis-marcar') { asisMarcar(d.t); return; }
+    else if (a === 'asis-recargar') { S.asis = undefined; S.asisMsg = null; }
     else if (a === 'rphoy') { S.rpd = S.rph = fechaIso(new Date()); S.rp = null; }
     else if (a === 'rpsem') { const d = new Date(); S.rph = fechaIso(d); d.setDate(d.getDate() - 6); S.rpd = fechaIso(d); S.rp = null; }
     else if (a === 'rpmes') { const d = new Date(); S.rph = fechaIso(d); d.setDate(1); S.rpd = fechaIso(d); S.rp = null; }
