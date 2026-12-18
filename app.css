@@ -61,30 +61,7 @@ table{border-collapse:collapse}
 .cuadre-b.mal{background:#fee2e2;color:var(--bad)}
 
 /* Robi, el robot guía de caja: una esfera flotante en la esquina, con su globo de diálogo */
-.robi{position:fixed;right:16px;bottom:100px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(330px,calc(100vw - 24px));pointer-events:none}
-.robi>*{pointer-events:auto}
-.robi-globo{position:relative;background:#fff;border:1.5px solid var(--soft-line);border-radius:16px;padding:10px 12px;box-shadow:0 6px 22px rgba(43,27,16,.18);margin-right:6px}
-.robi-globo::after{content:"";position:absolute;right:30px;bottom:-9px;width:16px;height:16px;background:#fff;border-right:1.5px solid var(--soft-line);border-bottom:1.5px solid var(--soft-line);transform:rotate(45deg)}
-.robi.ok .robi-globo,.robi.ok .robi-globo::after{border-color:#86efac;background:#f7fef9}.robi.aviso .robi-globo,.robi.aviso .robi-globo::after{border-color:#fcd34d;background:#fffdf3}.robi.mal .robi-globo,.robi.mal .robi-globo::after{border-color:#fca5a5;background:#fff7f7}
-.robi-nombre{touch-action:none;cursor:grab;font-weight:700;font-size:.8rem;display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}
-.robi-x{border:0;background:#f5f5f4;border-radius:50%;width:22px;height:22px;line-height:20px;cursor:pointer;font-size:1rem;padding:0;color:var(--mut)}
-.robi-paso{font-size:.66rem;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
-.robi-txt{font-size:.84rem;line-height:1.35;margin:3px 0 8px}
-.robi-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.robi-btns .btn-line{font-size:.74rem;padding:4px 9px}.robi-btns label{font-size:.74rem;display:flex;align-items:center;gap:4px}
-.robi.min .robi-globo{display:none}
-.robi-cara{touch-action:none;cursor:grab;position:relative;border:0;background:none;padding:0;cursor:pointer;width:70px;height:96px;display:block}
-.robi-svg{width:70px;height:auto;display:block;animation:robi-flota 3.4s ease-in-out infinite;filter:drop-shadow(0 4px 6px rgba(43,27,16,.18))}
-.robi-sombra{position:absolute;left:50%;bottom:0;width:46px;height:8px;margin-left:-23px;border-radius:50%;background:rgba(43,27,16,.2);filter:blur(2px);animation:robi-sombra 3.4s ease-in-out infinite}
-.robi-svg .robi-ojos{transform-origin:50px 44px;animation:robi-parpadea 4.5s infinite}.robi-svg.habla .robi-boca{animation:robi-habla .28s ease-in-out infinite alternate;transform-origin:50px 62px}
-.robi-svg.habla .robi-brazo{transform-origin:69px 78px;animation:robi-saluda .45s ease-in-out infinite alternate}
-.robi-cor{transform-origin:50px 14px;animation:robi-late 1.6s ease-in-out infinite}
-@keyframes robi-flota{50%{transform:translateY(-9px)}}@keyframes robi-sombra{50%{transform:scale(.7);opacity:.55}}
-@keyframes robi-parpadea{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}@keyframes robi-late{50%{transform:scale(1.18)}}@keyframes robi-habla{to{transform:scaleY(1.6)}}@keyframes robi-saluda{to{transform:rotate(-16deg)}}
-@media (prefers-reduced-motion:reduce){.robi-svg,.robi-svg *,.robi-sombra{animation:none!important}}
-@media (max-width:480px){.robi{right:8px;bottom:90px}.robi-cara{width:56px;height:78px}.robi-svg{width:56px}}
-.robi-ask{display:flex;gap:6px;margin:0 0 8px}.robi-ask input{flex:1;min-width:0;font-size:.78rem;padding:6px 8px}.robi-ask .btn-line{font-size:.74rem;padding:4px 9px}
-.robi-llamar{position:fixed;right:16px;bottom:100px;z-index:50;border:0;border-radius:99px;padding:8px 14px;background:var(--brand);color:#fff;font-size:.8rem;box-shadow:0 4px 14px rgba(43,27,16,.3);cursor:pointer}
-@media (max-width:480px){.robi-llamar{right:8px;bottom:90px}}
+.vig-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.vig-btns .btn-line,.vig-btns .btn{font-size:.74rem;padding:4px 9px}
 
 .cal-h,.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal-h span{text-align:center;font-size:.75rem;color:var(--mut);font-weight:700}
 .cal-d{position:relative;background:#fff;border:1.5px solid var(--line);padding:10px 0;border-radius:8px;color:var(--ink);font-weight:600}
@@ -138,17 +115,10 @@ table{border-collapse:collapse}
   .bsheet-b.on .tab-ico{color:#fff}
   .bsheet-b .bnav-dot{top:8px;right:10px;border-color:#fff}
   .bsheet-b .bnav-lk{top:6px;right:8px}
-  body:has(.bsheet) .robi,body:has(.bsheet) .robi-llamar{display:none}
-  body:has(.bnav) .robi,body:has(.bnav) .robi-llamar{bottom:calc(84px + env(safe-area-inset-bottom))}
 }
 @media (max-width:360px){.bnav-b{font-size:.66rem}.bsheet-g{grid-template-columns:repeat(2,1fr)}}
 @keyframes hbtn-av{50%{box-shadow:0 0 0 4px rgba(224,176,74,.55)}}
 @keyframes bsheet-up{from{transform:translateY(30px);opacity:.4}}
 @media print{.bnav,.bsheet{display:none!important}}
 /* Robi con IA: pregunta, propuestas pendientes de autorización */
-.robi-q{font-size:.74rem;opacity:.75;margin:0 0 4px;font-style:italic}
-.robi-acc{border-top:1px dashed rgba(0,0,0,.18);margin-top:6px;padding-top:6px;max-height:260px;overflow:auto}
-.robi-acc-i{background:rgba(201,162,74,.14);border:1px solid rgba(201,162,74,.5);border-radius:10px;padding:7px 8px;margin-bottom:6px;font-size:.78rem}
-.robi-acc-i b{display:block;margin-bottom:2px}
-.vig-i .robi-btns .btn-line{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
-.robi-chips{max-height:150px;overflow:auto}.robi-chips .btn-line{font-size:.72rem;padding:3px 8px}
+.vig-i .vig-btns .btn-line{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}

@@ -56,29 +56,9 @@ def robi_fn(r,scen):
 # --- A: cliente
 def A(pg):
     check('A: ya no existe el chat de ayuda (botón naranja)', pg.locator('#chat-fab').count()==0 and pg.locator('#chat-root').count()==0)
-    check('A: Robi está en la pantalla y es la ayuda', pg.locator('#robi').is_visible() and 'Pregúntale a Robi' in pg.inner_html('#robi'))
-    check('A: fuera de Caja el globo parte cerrado para no tapar botones', pg.locator('#robi.min').count()==1)
-    pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
-    check('A: tocando a Robi se abre el globo', pg.locator('#robi.min').count()==0)
-    pg.fill('#robi-in','¿Cómo cobro una mesa?'); pg.click('[data-act="robi-preg"]'); pg.wait_for_timeout(300)
-    t=pg.inner_text('#robi-b')
-    check('A: Robi responde sobre cobrar', 'Cobrar' in t and 'vuelto' in t)
-    pg.click('[data-act="robi-volver"]'); pg.wait_for_timeout(200)
-    check('A: Volver regresa al consejo de la pestaña', 'mesas' in pg.inner_text('#robi-b').lower() and 'tu pregunta' not in pg.inner_text('#robi-b').lower())
-    pg.fill('#robi-in','xyzzy qwerty plugh'); pg.press('#robi-in','Enter'); pg.wait_for_timeout(300)
-    t=pg.inner_text('#robi-b')
-    check('A: sin respuesta manda a Protech por WhatsApp', 'No encontré' in t and '3947 3588' in t and pg.locator('#robi-b a[href*="wa.me/56939473588"]').count()==1)
-    check('A: no se crean mensajes de chat ni se avisa a soporte', len(pg.evaluate('window.__DB.resto_chat'))==0)
-    pg.fill('#robi-in','no me suena la cocina'); pg.click('[data-act="robi-preg"]'); pg.wait_for_timeout(300)
-    check('A: responde sobre sonido', 'Sonido' in pg.inner_text('#robi-b'))
-    pg.fill('#robi-in','se cierra la sesión a cada rato'); pg.click('[data-act="robi-preg"]'); pg.wait_for_timeout(300)
-    check('A: responde sobre sesión', '16 horas' in pg.inner_text('#robi-b'))
+    check('A: Robi ya no existe en Resto', pg.locator('#robi').count()==0 and pg.locator('.robi-llamar').count()==0)
     pg.click('[data-act="tab"][data-v="cocina"]'); pg.wait_for_timeout(300)
-    check('A: al cambiar de pestaña Robi da el consejo de esa pestaña', 'cocina' in pg.inner_text('#robi-b').lower() and 'tu pregunta' not in pg.inner_text('#robi-b').lower())
-    for v,tx in [('resumen','Resumen'),('turno','Caja'),('carta','Carta')]:
-        if pg.locator(f'[data-act="tab"][data-v="{v}"]').count():
-            pg.click(f'[data-act="tab"][data-v="{v}"]'); pg.wait_for_timeout(250)
-            check(f'A: Robi acompaña en la pestaña {v}', pg.locator('#robi').is_visible() and tx.lower() in pg.inner_text('#robi-b').lower())
+    check('A: sin Robi las pestañas siguen funcionando', pg.locator('#robi').count()==0 and 'cocina' in pg.inner_text('#app').lower())
 e=run({'email':'dueno@sp.cl','role':'','db':base_db()},A); print('ERR A',e)
 
 # --- B: soporte
@@ -119,7 +99,7 @@ e=run({'email':'gerencia@protechdigital.cl','role':'protech_admin','db':db},B); 
 
 # --- C: sin migración
 def C(pg):
-    check('C: sin tabla de chat, Robi sigue ayudando y no hay botón de chat', pg.locator('#robi').is_visible() and pg.locator('#chat-fab').count()==0)
+    check('C: sin tabla de chat no hay botón de chat ni Robi', pg.locator('#robi').count()==0 and pg.locator('#chat-fab').count()==0)
     check('C: la app sigue funcionando', 'Mesa' in pg.inner_text('#app') or 'Mesas' in pg.inner_text('#app'))
 e=run({'email':'dueno@sp.cl','role':'','db':base_db(chat=False),'missing':['resto_chat']},C); print('ERR C',e)
 def C2(pg):
@@ -127,17 +107,6 @@ def C2(pg):
     check('C2: soporte ve aviso de migración pendiente', 'migración' in pg.inner_text('#app'))
 db=base_db(chat=False); db['resto_miembros']=[]
 e=run({'email':'g@x.cl','role':'protech_admin','db':db,'missing':['resto_chat']},C2); print('ERR C2',e)
-
-# --- D: sin IA, solo guía y soporte
-def D(pg):
-    pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
-    pg.fill('#robi-in','¿Cómo cobro una mesa?'); pg.click('[data-act="robi-preg"]'); pg.wait_for_timeout(300)
-    check('D: pregunta conocida responde con la guía', 'vuelto' in pg.inner_text('#robi-b'))
-    pg.fill('#robi-in','la impresora de boletas no imprime nada'); pg.click('[data-act="robi-preg"]'); pg.wait_for_timeout(300)
-    check('D: duda desconocida manda a Protech por WhatsApp', 'WhatsApp' in pg.inner_text('#robi-b'))
-    check('D: nunca se llama a la IA', (pg.evaluate('window.__IA_CALLS||0'))==0)
-    check('D: no se guarda nada en el chat', len(pg.evaluate('window.__DB.resto_chat'))==0)
-e=run({'email':'dueno@sp.cl','role':'','db':base_db(),'ia':'sim'},D); print('ERR D',e)
 
 # --- E/F/G/H: caja con billetes y monedas
 LS_ANA="localStorage.setItem('pr-rol', JSON.stringify({lid:'L1',rol:'garzon',quien:'Ana',tok:'T',t:Date.now()}));"
@@ -816,53 +785,12 @@ def TR6(pg):
     check('TRAMOS: con todos los pasos hechos la tarjeta desaparece', 'Primeros pasos' not in pg.inner_text('#app'))
 e=run({'email':'u','role':'','db':tramo_db(1)},TR6,LS_ADM); print('ERR TR6',e)
 
-# ---- Robi, el robot guía de caja ----
-def robi_db(tr):
-    d=tramo_db(tr); d['resto_locales'][0]['fondo_caja']=160000; d['resto_turnos']=[]; return d
-def RB1(pg):
-    nav_caja(pg)
-    check('ROBI: aparece en la Caja del tramo 2 y saluda con el sencillo a recibir', pg.locator('#robi').count()==1 and 'Debes recibir $160.000' in pg.inner_text('#robi'))
-    check('ROBI: dibuja al robot (SVG) y ofrece Escuchar', pg.locator('#robi svg.robi-svg').count()==1)
-    pg.fill('#dna-20000','100000'); pg.wait_for_timeout(200)
-    t=pg.inner_text('#robi')
-    check('ROBI: si el sencillo no coincide avisa cuánto falta', 'faltan $60.000' in t and pg.locator('#robi.aviso').count()==1)
-    pg.fill('#dna-20000','160000'); pg.wait_for_timeout(200)
-    check('ROBI: si coincide celebra y manda a abrir la caja', 'Perfecto' in pg.inner_text('#robi') and pg.locator('#robi.ok').count()==1)
-    pg.click('[data-act="robi-ocultar"]'); pg.wait_for_timeout(200)
-    check('ROBI: se puede ocultar y llamar de nuevo', pg.locator('#robi').count()==0 and 'Llamar a Robi' in pg.inner_text('#app'))
-    pg.click('[data-act="robi-mostrar"]'); pg.wait_for_timeout(200)
-    check('ROBI: vuelve al llamarlo', pg.locator('#robi').count()==1)
-e=run({'email':'u','role':'','db':robi_db(2)},RB1,LS_ADM); print('ERR RB1',e)
-def RB2(pg):
-    nav_caja(pg)
-    check('ROBI: también ayuda en un local con todo abierto (tramo 4)', pg.locator('#robi').count()==1)
-e=run({'email':'u','role':'','db':robi_db(4)},RB2,LS_ADM); print('ERR RB2',e)
-def RB3(pg):
-    nav_caja(pg); pg.fill('#dna-20000','160000'); pg.click('[data-act="tabrir"]'); pg.wait_for_timeout(700)
-    check('ROBI: con la caja abierta explica que guiará el cierre', 'Turno de la' in pg.inner_text('#robi'))
-    pg.fill('#dnc-20000','100000'); pg.wait_for_timeout(200)
-    t=pg.inner_text('#robi')
-    check('ROBI: con conteo ciego no revela el esperado', 'Debe haber' not in t and 'En efectivo' not in t)
-    pg.fill('#ctarj','0'); pg.fill('#ctrans','0'); pg.wait_for_timeout(150)
-    check('ROBI: con todo anotado invita a tocar "Ya conté"', 'Ya conté' in pg.inner_text('#robi'))
-    ver(pg); t=pg.inner_text('#robi')
-    check('ROBI: en el cierre avisa la diferencia de efectivo', 'En efectivo' in t and pg.locator('#robi.mal').count()==1)
-    pg.fill('#dnc-20000','160000'); pg.fill('#ctarj','0'); pg.fill('#ctrans','0'); pg.fill('#dnd-20000','160000'); pg.wait_for_timeout(250)
-    check('ROBI: cuando todo cuadra dice que puede cerrar', 'Todo cuadra' in pg.inner_text('#robi') and pg.locator('#robi.ok').count()==1)
-e=run({'email':'u','role':'','db':robi_db(2)},RB3,LS_ADM); print('ERR RB3',e)
-
-def RB4(pg):
-    nav_caja(pg)
-    b0=pg.evaluate("(()=>{const r=document.getElementById('robi').getBoundingClientRect();return [r.right,r.bottom]})()")
-    cx,cy=pg.evaluate("(()=>{const r=document.querySelector('#robi .robi-cara').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
-    pg.mouse.move(cx,cy); pg.mouse.down(); pg.mouse.move(cx-200,cy-150,steps=8); pg.mouse.up(); pg.wait_for_timeout(200)
-    b1=pg.evaluate("(()=>{const r=document.getElementById('robi').getBoundingClientRect();return [r.right,r.bottom]})()")
-    check('ROBI: se puede arrastrar con el mouse', b1[0]<b0[0]-150 and b1[1]<b0[1]-100)
-    check('ROBI: arrastrar no lo esconde ni cambia el globo', pg.locator('#robi.min').count()==0)
-    pg.evaluate("render()"); pg.wait_for_timeout(200)
-    b2=pg.evaluate("(()=>{const r=document.getElementById('robi').getBoundingClientRect();return [r.right,r.bottom]})()")
-    check('ROBI: recuerda dónde lo dejaron', abs(b2[0]-b1[0])<3 and abs(b2[1]-b1[1])<3)
-e=run({'email':'u','role':'','db':robi_db(2)},RB4,LS_ADM); print('ERR RB4',e)
+# ---- Sin Robi: la caja se abre sin el robot y las alertas de caja siguen ----
+def NR1(pg):
+    pg.wait_for_timeout(800); pg.click('[data-act="tab"][data-v="turno"]'); pg.wait_for_timeout(300)
+    check('NR1: en Caja ya no aparece Robi', pg.locator('#robi').count()==0 and 'Llamar a Robi' not in pg.inner_text('#app'))
+    check('NR1: no se llama a la función resto-robi', len(ROBI_REQ)==0)
+e=run({'email':'u','role':'','db':db_roles()},NR1,LS_ADM); print('ERR NR1',e)
 
 # --- MX: pago mixto (efectivo + tarjeta) en la venta por mostrador
 def mx_db():
@@ -1272,57 +1200,5 @@ e=run({'email':'u','role':'','db':d_mv2},MV2,LS_ANA,CEL); print('ERR MV2',e)
 def MV3(pg):
     check('MV3: en PC no hay barra inferior y sí la de arriba', not pg.locator('.bnav').is_visible() and pg.locator('header nav').is_visible())
 e=run({'email':'u','role':'','db':db_roles()},MV3,LS_ADM); print('ERR MV3',e)
-
-# --- RB: Robi con IA y propuestas con autorización (044)
-def db_robi():
-    d=db_roles(); d['resto_turnos']=[{'id':'T1','local_id':'L1','abierto_por':'Administradora','abierto_at':iso(120),'monto_inicial':10000,'cerrado_at':None}]
-    d['resto_cuentas']=[{'id':'q1','local_id':'L1','mesa':0,'total':4500,'propina':0,'metodo':'Tarjeta','garzon':'','items':[{'n':'Café','q':1}],'turno_id':'T1','cobrado_por':'Ana','created_at':iso(40)},
-                        {'id':'q2','local_id':'L1','mesa':0,'total':4500,'propina':0,'metodo':'Tarjeta','garzon':'','items':[{'n':'Café','q':1}],'turno_id':'T1','cobrado_por':'Ana','created_at':iso(37)}]
-    d['resto_robi_acciones']=[{'id':'A1','local_id':'L1','tipo':'anular_cobro','params':{'cuenta_id':'q2'},'titulo':'Anular cobro repetido: Mostrador, tarjeta $4.500','motivo':'Mismo monto y producto 3 minutos después','pedido_por':'Administradora','estado':'pendiente','created_at':iso(5)}]
-    return d
-def RI1(pg):
-    pg.wait_for_timeout(1500)
-    t=pg.inner_text('#robi').lower()
-    check('RI1: con una propuesta pendiente el globo se abre solo para la administradora', pg.locator('#robi.min').count()==0 and 'esperando autorización' in t and 'anular cobro repetido' in t)
-    check('RI1: la administración ve el botón "Revisar la caja con Robi"', pg.locator('[data-act="robi-revisar"]').count()==1)
-    pg.click('[data-act="robi-revisar"]'); pg.wait_for_timeout(500)
-    t=pg.inner_text('#robi-b').lower()
-    check('RI1: Robi responde con la IA', 'ia robi' in t and 'robi responde' in t)
-    check('RI1: la pregunta va con el token del rol', any(x['rol']=='T' for x in ROBI_REQ))
-    dl=[]; pg.on('dialog',lambda d:(dl.append(d.message),d.accept()))
-    pg.click('[data-act="robi-aut"][data-id="A1"]'); pg.wait_for_timeout(300)
-    check('RI1: sin PIN no autoriza', any('PIN' in m for m in dl) and pg.evaluate("window.__DB.resto_cuentas.length")==2)
-    pg.fill('#robi-pin-A1','0000'); pg.click('[data-act="robi-aut"][data-id="A1"]'); pg.wait_for_timeout(400)
-    check('RI1: con PIN equivocado no se aplica', any('PIN incorrecto' in m for m in dl) and pg.evaluate("window.__DB.resto_cuentas.length")==2)
-    pg.fill('#robi-pin-A1','9999'); pg.click('[data-act="robi-aut"][data-id="A1"]'); pg.wait_for_timeout(600)
-    check('RI1: con el PIN de la administradora se anula el cobro repetido', pg.evaluate("window.__DB.resto_cuentas.length")==1 and pg.evaluate("window.__DB.resto_robi_acciones[0].estado")=='ejecutada')
-    check('RI1: la propuesta desaparece del globo', 'esperando autorización' not in pg.inner_text('#robi').lower())
-e=run({'email':'u','role':'','db':db_robi(),'robi':'sim'},RI1,LS_ADM); print('ERR RI1',e)
-def RI2(pg):
-    pg.wait_for_timeout(1000); pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
-    t=pg.inner_text('#robi').lower()
-    check('RI2: un garzón sin caja no ve "Revisar la caja"', pg.locator('[data-act="robi-revisar"]').count()==0)
-    check('RI2: la propuesta se ve, pero solo se aprueba con PIN', 'esperando autorización' in t and pg.locator('#robi-pin-A1').count()==1)
-    pg.fill('#robi-in','¿Cómo cobro una mesa?'); pg.click('[data-act="robi-preg"]'); pg.wait_for_timeout(500)
-    check('RI2: sin IA disponible, Robi responde con la guía fija', 'vuelto' in pg.inner_text('#robi-b'))
-d_rb2=db_robi(); d_rb2['resto_garzones'][0]['caja']=False
-e=run({'email':'u','role':'','db':d_rb2},RI2,LS_ANA); print('ERR RI2',e)
-def RI3(pg):
-    check('RI3: sin la tabla de propuestas (sin migración 044) todo sigue funcionando', pg.locator('#robi').count()==1 and 'esperando autorización' not in pg.inner_text('#robi').lower())
-e=run({'email':'u','role':'','db':db_robi(),'missing':['resto_robi_acciones']},RI3,LS_ADM); print('ERR RI3',e)
-
-def RI4(pg):
-    pg.wait_for_timeout(1500)
-    if pg.locator('#robi.min').count(): pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
-    check('RI4: la administración ve las consultas rápidas (ventas, propinas, stock, tortas, asistencia)', all(pg.locator(f'[data-act="robi-q"]:has-text("{x}")').count()==1 for x in ['Ventas de hoy','Propinas por garzón','Stock bajo','Tortas por entregar','Asistencia']))
-    n=len(ROBI_REQ); pg.click('[data-act="robi-q"]:has-text("Propinas por garzón")'); pg.wait_for_timeout(500)
-    check('RI4: una consulta rápida se envía a Robi y responde', len(ROBI_REQ)>n and 'propina' in ROBI_REQ[-1]['body']['messages'][-1]['content'].lower() and 'ia robi' in pg.inner_text('#robi-b').lower())
-d_ri4=db_robi(); d_ri4['resto_robi_acciones']=[]
-e=run({'email':'u','role':'','db':d_ri4,'robi':'sim'},RI4,LS_ADM); print('ERR RI4',e)
-def RI5(pg):
-    pg.wait_for_timeout(1200); pg.click('#robi .robi-cara'); pg.wait_for_timeout(200)
-    check('RI5: un garzón de caja ve consultas de operación pero no ventas ni propinas', pg.locator('[data-act="robi-q"]:has-text("Stock bajo")').count()==1 and pg.locator('[data-act="robi-q"]:has-text("Ventas de hoy")').count()==0 and pg.locator('[data-act="robi-q"]:has-text("Propinas")').count()==0)
-d_ri5=db_robi(); d_ri5['resto_robi_acciones']=[]
-e=run({'email':'u','role':'','db':d_ri5,'robi':'sim'},RI5,LS_ANA); print('ERR RI5',e)
 
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

@@ -372,7 +372,6 @@ async function cargar(parcial) {
   avisarAnu();
   avisarQR();
   avisarCuentas();
-  if (!parcial) setTimeout(() => { robiCargarAcc().catch(() => {}); }, 0);
 }
 /* ---------- Registro de quién está en caja ---------- */
 async function ensureSes() {
@@ -509,7 +508,7 @@ function shell(inner) {
     <nav>${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-act="tab" data-v="${k}">${TAB_ICO[k] || ''}${n}</button>`).join('')}</nav>
     <div class="hbtns"><button class="btn-line hbtn${SND !== 'off' && !(AC && AC.state === 'running') ? ' hbtn-av' : ''}" data-act="sonido" aria-label="Sonido: ${SNDL[SND]}" title="Sonido: ${SNDL[SND]}"><i class="hi">${SND === 'off' ? '🔕' : '🔔'}</i><span class="hl">Sonido: ${SNDL[SND]}${SND !== 'off' && !(AC && AC.state === 'running') ? ' (toca para activar)' : ''}</span></button>
     ${rolesOn() ? `<button class="btn-line hbtn" data-act="cambiar" aria-label="Cambiar usuario" title="Cambiar usuario"><i class="hi">👤</i><span class="hl">${esc(quienCorto())} · cambiar</span></button>` : ''}
-    <button class="btn-line hbtn" data-act="logout" aria-label="Salir" title="Salir"><i class="hi">⏻</i><span class="hl">Salir</span></button></div></header><main>${vigHTML()}${S.rol === 'cocina' && SND !== 'off' && !(AC && AC.state === 'running') ? '<button class="btn" style="width:100%;margin-bottom:12px;padding:14px;font-size:1.1rem" data-act="activarsonido">🔔 Toca aquí para activar el sonido de las comandas</button>' : ''}${inner}</main>${bnavHTML(tabs)}${robiHTML()}`;
+    <button class="btn-line hbtn" data-act="logout" aria-label="Salir" title="Salir"><i class="hi">⏻</i><span class="hl">Salir</span></button></div></header><main>${vigHTML()}${S.rol === 'cocina' && SND !== 'off' && !(AC && AC.state === 'running') ? '<button class="btn" style="width:100%;margin-bottom:12px;padding:14px;font-size:1.1rem" data-act="activarsonido">🔔 Toca aquí para activar el sonido de las comandas</button>' : ''}${inner}</main>${bnavHTML(tabs)}`;
 }
 const quienCorto = () => S.rol === 'ingeniero' ? 'Carlos Oporto · Ingeniero' : S.rol === 'admin' ? 'Administradora' : S.rol === 'cocina' ? (S.quien && S.quien !== 'Cocina' ? 'Cocina · ' + S.quien : 'Cocina') : (S.quien || '');
 /* ---------- Navegación en celular: barra inferior con las pestañas principales + "Más" ----------
@@ -1097,7 +1096,6 @@ function dnActualiza() {
   ['a', 'c', 'd'].forEach(p => { DEN.forEach(([v]) => { const el = document.getElementById(dnId(p, v) + '-s'); if (el) { const x = dnSub(p, v); el.textContent = x.t; el.style.color = x.bad ? 'var(--bad)' : ''; } }); const t = document.getElementById('dnt-' + p); if (t) t.textContent = money(dnTotal(p)); });
   const c = document.getElementById('cuadre'); if (c && D && D.turno) c.innerHTML = cuadreHTML(D.turno);
   const ap = document.getElementById('aper'); if (ap) ap.innerHTML = aperturaChk();
-  robiRefresh();
 }
 function aperturaChk() {
   const a = dnTotal('a'), e = sencEsp(), f = e.m; if (!a) return '';
@@ -1226,146 +1224,8 @@ function turnoHTML() {
   ${gastosHTML(t)}${retirosHTML(t)}${descuentosHTML(t)}${propinasHTML(t)}${cerrarCajaHTML(t)}${gastosHistHTML()}
   <div class="card" style="margin-top:12px"><b>Cierres anteriores</b>${hist}</div>`;
 }
-/* ---------- Robi, el robot guía de caja (guía con reglas fijas en robi.js + respuestas con IA y propuestas con autorización) ---------- */
-const robiLS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; };
-/* El globo de Robi parte abierto solo en Caja (apertura y cierre); en las demás pestañas parte cerrado para no tapar botones. Quien lo abre o cierra a mano manda. */
-const robiMin = () => { if (ROBI_IA.acc.length && esAdm()) return false; const p = robiLS('pr-robi-min'); return p === '1' ? true : p === '0' ? false : S.view !== 'turno'; };
-const robiActivo = () => !!window.Robi && !!D && !!S.user && !S.admin && !S.setpass;
-function robiCtx() {
-  const t = D.turno, ec = dnTotal('c');
-  const hayEf = DEN.some(([v]) => S.f[dnId('c', v)] !== undefined && S.f[dnId('c', v)] !== '');
-  const hayD = DEN.some(([v]) => S.f[dnId('d', v)] !== undefined && S.f[dnId('d', v)] !== '');
-  const hayA = DEN.some(([v]) => S.f[dnId('a', v)] !== undefined && S.f[dnId('a', v)] !== '');
-  const c = { vista: S.view, quien: S.quien || '', esperado: sencEsp(), turno: null, apertura: { total: dnTotal('a'), escribio: hayA } };
-  if (t) {
-    const r = turnoRes(t);
-    c.turno = { monto_inicial: t.monto_inicial || 0, nombre: turnoNom(t.abierto_at), abierto_h: (Date.now() - +new Date(t.abierto_at)) / 3600000 };
-    c.res = { cuentas: r.cuentas, vt: r.vt, esp: r.esp, tj: r.tj, tr: r.tr, pp: r.pend };
-    c.cierre = { escribio: hayEf, ef: ec, tj: numF('ctarj'), tr: numF('ctrans'), dj: dnTotal('d'), hayD, ciego: !ciegoVisto(t) };
-    if (c.cierre.ciego) c.res.esp = null;
-  }
-  return c;
-}
-/* Consultas rápidas: Robi las responde con los datos reales del local (la administración ve también ventas, propinas, asistencia y cambios) */
-function robiConsultas() {
-  const caja = [['🍳 Comandas pendientes', '¿Qué comandas están pendientes en cocina y cafetería ahora?'], ['📦 Stock bajo', '¿Qué productos e insumos están bajo el mínimo, agotados o por vencer?'], ['🎂 Tortas por entregar', '¿Qué tortas hay que entregar hoy y mañana, y cuánto saldo falta cobrar de cada una?'], ['📅 Reservas', '¿Qué reservas hay hoy y en los próximos días?'], ['🔔 Avisos QR', '¿Hay mesas que llamaron al garzón o pidieron la cuenta sin atender?'], ['↩️ Anulaciones', '¿Qué productos se anularon hoy y quién los pidió?']];
-  const adm = [['💰 Ventas de hoy', '¿Cuánto llevamos vendido hoy, por forma de pago, y cómo va comparado con los días anteriores?'], ['🙋 Propinas por garzón', '¿Cuánto lleva de propina y de ventas cada garzón hoy?'], ['⭐ Más vendidos', '¿Cuáles son los productos más vendidos hoy?'], ['🕒 Asistencia', '¿Quién marcó asistencia hoy y a qué hora?'], ['📝 Cambios de hoy', '¿Qué cambios importantes se hicieron hoy en el sistema y quién los hizo?']];
-  return esAdm() ? adm.concat(caja) : caja;
-}
-function robiBurbuja() {
-  if (S.robiR && S.robiR.vista !== S.view && !S.robiR.pens) S.robiR = null;   // la respuesta a una pregunta vale solo mientras sigues en esa pestaña
-  const r = S.robiR, m = r ? { tono: r.wa ? 'aviso' : 'hola', paso: r.pens ? 'Pensando…' : r.ia ? 'Robi responde' : 'Tu pregunta', txt: r.txt } : window.Robi.mensaje(robiCtx());
-  const revisar = puedeCobrar() && !r ? `<div class="robi-btns robi-chips" style="margin-bottom:6px"><button class="btn-line" data-act="robi-revisar">🔎 Revisar la caja con Robi</button>${robiConsultas().map(q => `<button class="btn-line" data-act="robi-q" data-q="${esc(q[1])}">${esc(q[0])}</button>`).join('')}</div>` : '';
-  return { m, html: `${r && r.q ? `<div class="robi-q">Tú: ${esc(r.q)}</div>` : ''}<div class="robi-paso">${esc(m.paso || '')}</div><div class="robi-txt">${esc(m.txt)}</div>${r && !r.pens ? `<div class="robi-btns" style="margin-bottom:6px">${r.wa ? '<a class="btn-line" style="font-size:.74rem;padding:4px 9px;text-decoration:none" href="https://wa.me/56939473588" target="_blank" rel="noopener">💬 Escribir a Protech por WhatsApp</a>' : ''}<button class="btn-line" data-act="robi-volver">Volver</button></div>` : ''}${revisar}${robiAccHTML()}` };
-}
-/* Pregunta a Robi: ahora responde con IA (función resto-robi, Claude). A la administración y a la caja les responde con los datos
-   reales del turno y puede PROPONER soluciones (anular un cobro repetido, corregir una forma de pago) que solo se aplican cuando
-   la administradora (PIN) o el ingeniero (clave) las autorizan. Si la IA no responde, usa la guía fija (soporte.js). */
-const ROBI_IA = { hist: [], acc: [], pensando: false, vistas: new Set() };
-async function robiIA(texto) {
-  const { data } = await sb.auth.getSession();
-  const h = { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + (data.session ? data.session.access_token : '') };
-  if (RTOK) h['x-rol-token'] = RTOK;
-  const r = await fetch(SB_URL + '/functions/v1/resto-robi', { method: 'POST', headers: h, body: JSON.stringify({ messages: ROBI_IA.hist.concat([{ role: 'user', content: texto }]) }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.texto) throw new Error(j.error || ('Error ' + r.status));
-  return j;
-}
-async function robiPreguntar(texto) {
-  texto = String(texto || '').trim(); if (!texto || ROBI_IA.pensando) return;
-  const i = document.getElementById('robi-in'); if (i) i.value = '';
-  ROBI_IA.pensando = true; robiLS('pr-robi-min', '0');
-  S.robiR = { vista: S.view, txt: 'Déjame revisar… 🤔', pens: true, q: texto }; robiRefresh();
-  try {
-    const j = await robiIA(texto);
-    ROBI_IA.hist = ROBI_IA.hist.concat([{ role: 'user', content: texto }, { role: 'assistant', content: j.texto }]).slice(-8);
-    S.robiR = { vista: S.view, txt: j.texto, ia: true, q: texto };
-    if (j.acciones && j.acciones.length) await robiCargarAcc(true);
-  } catch (e) {
-    const r = typeof chatBot === 'function' ? chatBot(texto) : { ok: false };
-    S.robiR = { vista: S.view, q: texto, txt: r.ok ? r.r : 'No encontré esa respuesta en mi guía. Escríbele a Protech por WhatsApp al +56 9 3947 3588 y te ayudan.', wa: !r.ok };
-  } finally {
-    ROBI_IA.pensando = false; robiRefresh();
-  }
-}
-/* Propuestas de Robi pendientes de autorización (las ve todo el que ve a Robi; solo se aprueban con PIN de administradora o clave del ingeniero) */
-async function robiCargarAcc(forzar) {
-  if (!S.user || !D) return;
-  const r = await sb.from('resto_robi_acciones').select('id,tipo,titulo,motivo,pedido_por,created_at').eq('local_id', D.id).eq('estado', 'pendiente').gte('created_at', new Date(Date.now() - 24 * 3600000).toISOString()).order('created_at').limit(10);
-  if (!r || r.error) return;
-  const lista = r.data || [], antes = ROBI_IA.acc.map(a => a.id).join(',');
-  const nuevas = lista.filter(a => !ROBI_IA.vistas.has(a.id)); nuevas.forEach(a => ROBI_IA.vistas.add(a.id));
-  ROBI_IA.acc = lista;
-  if (nuevas.length && esAdm() && SND !== 'off' && !forzar) { sonarListo(); toast('🤖 Robi pide tu autorización · ' + nuevas[0].titulo, 'tk-l'); }
-  if (forzar || lista.map(a => a.id).join(',') !== antes) { const el = document.getElementById('robi'); if (el) robiRefresh(); else render(); }
-}
-setInterval(() => { if (S.user && D && !document.hidden && !S.busy) robiCargarAcc().catch(() => {}); }, 60000);
-function robiAccHTML() {
-  if (!ROBI_IA.acc.length) return '';
-  return `<div class="robi-acc"><div class="robi-paso">Esperando autorización</div>${ROBI_IA.acc.map(a => `<div class="robi-acc-i"><b>🛠 ${esc(a.titulo)}</b><div class="mut">${esc(a.motivo)}</div><div class="mut">Propuesto por Robi${a.pedido_por ? ' a pedido de ' + esc(a.pedido_por) : ''} · ${hora(+new Date(a.created_at))}</div><div class="robi-ask" style="margin:6px 0 0"><input type="password" id="robi-pin-${esc(a.id)}" inputmode="numeric" autocomplete="off" placeholder="PIN administradora o clave ingeniero"><button class="btn-line" data-act="robi-aut" data-id="${esc(a.id)}">Autorizar</button><button class="btn-line" data-act="robi-rech" data-id="${esc(a.id)}">Rechazar</button></div></div>`).join('')}</div>`;
-}
-async function robiResolver(id, aprobar) {
-  const a = ROBI_IA.acc.find(x => x.id === id); if (!a) return;
-  const inp = document.getElementById('robi-pin-' + id), pin = inp ? inp.value : '';
-  if (!pin) { alert('Para ' + (aprobar ? 'autorizar' : 'rechazar') + ' escribe el PIN de la administradora o la clave del ingeniero.'); if (inp) inp.focus(); return; }
-  if (aprobar && !confirm('¿Autorizar esto?\n\n' + a.titulo + '\n\n' + a.motivo + '\n\nEl cambio queda en el Registro de cambios.')) return;
-  const r = await sb.rpc('resto_robi_resolver', { p_id: id, p_aprobar: aprobar, p_pin: pin });
-  if (inp) inp.value = '';
-  if (r.error) { alert('No se pudo: ' + r.error.message); return; }
-  const j = r.data || {};
-  if (!j.ok) { alert(j.error || 'No se pudo.'); await robiCargarAcc(true); return; }
-  toast(aprobar ? '✅ ' + (j.resultado || 'Autorizado') : 'Propuesta rechazada', 'tk-l');
-  await cargar(); await robiCargarAcc(true); render();
-}
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'robi-in') { e.preventDefault(); robiPreguntar(e.target.value); } });
-/* Robi se puede arrastrar con el mouse o el dedo (desde el robot o desde el nombre del globo); la posición queda guardada en este equipo. */
-let robiMovio = false;
-function robiPos() {
-  let p = null; try { p = JSON.parse(robiLS('pr-robi-pos') || 'null'); } catch (e) {}
-  const r = p && isFinite(p.r) ? p.r : 16, b = p && isFinite(p.b) ? p.b : 100;   // por defecto algo más arriba, para no tapar el botón de chat
-  return { r: Math.max(0, Math.min(r, window.innerWidth - 90)), b: Math.max(0, Math.min(b, window.innerHeight - 100)) };
-}
-document.addEventListener('pointerdown', e => {
-  const h = e.target.closest && e.target.closest('#robi .robi-cara, #robi .robi-nombre'); if (!h || e.target.closest('.robi-x')) return;
-  const el = document.getElementById('robi'); if (!el) return;
-  const x0 = e.clientX, y0 = e.clientY, p0 = robiPos(); robiMovio = false;
-  const mv = ev => {
-    const dx = ev.clientX - x0, dy = ev.clientY - y0;
-    if (!robiMovio && Math.hypot(dx, dy) < 6) return;
-    robiMovio = true; ev.preventDefault();
-    el.style.right = Math.max(0, Math.min(p0.r - dx, window.innerWidth - 90)) + 'px';
-    el.style.bottom = Math.max(0, Math.min(p0.b - dy, window.innerHeight - 100)) + 'px';
-  };
-  const up = () => {
-    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
-    if (robiMovio) robiLS('pr-robi-pos', JSON.stringify({ r: parseInt(el.style.right) || 0, b: parseInt(el.style.bottom) || 0 }));
-    setTimeout(() => { robiMovio = false; }, 0);
-  };
-  document.addEventListener('pointermove', mv, { passive: false }); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
-});
-function robiHTML() {
-  if (!robiActivo()) return '';
-  if (robiLS('pr-robi-off') === '1') return `<button class="robi-llamar" data-act="robi-mostrar" aria-label="Llamar a Robi">🤖 <span>Llamar a Robi</span></button>`;
-  const b = robiBurbuja(), voz = window.Robi.voz.ok(); robiUlt = b.m.txt;
-  const min = robiMin(), pos = robiPos();
-  return `<div class="robi ${b.m.tono}${min ? ' min' : ''}" id="robi" style="right:${pos.r}px;bottom:${pos.b}px"><div class="robi-globo"><div class="robi-nombre">Robi <span class="mut" style="font-weight:400">· tu ayudante</span> <button class="robi-x" data-act="robi-min" title="Esconder el globo" aria-label="Esconder el globo">–</button></div><div id="robi-b" aria-live="polite">${b.html}</div>
-    <div class="robi-ask"><input id="robi-in" placeholder="Pregúntale a Robi… ej.: ¿hay algún cobro repetido?" maxlength="400" autocomplete="off"><button class="btn-line" data-act="robi-preg">Preguntar</button></div>
-    <div class="robi-btns">${voz ? '<button class="btn-line" data-act="robi-voz">🔊 Escuchar</button>' : ''}${voz ? `<label class="mut"><input type="checkbox" data-act="robi-auto" ${robiLS('pr-robi-auto') === '1' ? 'checked' : ''}> Hablar solo</label>` : ''}<button class="btn-line" data-act="robi-ocultar">Ocultar a Robi</button></div></div>
-    <button class="robi-cara" data-act="robi-min" title="Robi" aria-label="Robi, tu ayudante">${window.Robi.svg(b.m.tono, false)}<span class="robi-sombra"></span></button></div>`;
-}
-let robiUlt = '';
-function robiRefresh() {
-  const r = document.getElementById('robi'); if (!r || !D) return;
-  const b = robiBurbuja(), el = document.getElementById('robi-b');
-  if (el) el.innerHTML = b.html;
-  r.className = 'robi ' + b.m.tono + (robiMin() ? ' min' : '');
-  const cara = r.querySelector('.robi-cara'); if (cara) cara.innerHTML = window.Robi.svg(b.m.tono, window.Robi.voz.hablando()) + '<span class="robi-sombra"></span>';
-  if (b.m.txt !== robiUlt) { robiUlt = b.m.txt; if (robiLS('pr-robi-auto') === '1' && robiLS('pr-robi-ya') === '1') robiHablar(b.m.txt); }
-}
-function robiHablar(txt) {
-  const mover = h => { const c = document.querySelector('#robi .robi-svg'); if (c) c.classList.toggle('habla', h); };
-  mover(true); if (!window.Robi.voz.decir(txt, () => mover(false))) mover(false);
-}
+/* Guardado local en este equipo (preferencias y alertas ya vistas) */
+const lsx = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; };
 /* ---------- Inventario de producción: lo que se compra para producir (mermeladas, tarros de duraznos, cremas…). Aparte de la carta. ---------- */
 const UNIDADES = [['un', 'unidades'], ['kg', 'kilos'], ['g', 'gramos'], ['lt', 'litros'], ['ml', 'mililitros'], ['tarro', 'tarros'], ['caja', 'cajas'], ['bolsa', 'bolsas'], ['paquete', 'paquetes']];
 const unTxt = u => (UNIDADES.find(x => x[0] === u) || [0, u])[1];
@@ -1478,7 +1338,7 @@ function insumosHTML() {
       <input id="i-min" data-keep inputmode="decimal" placeholder="Avisar cuando quede (opcional)" value="${fv('i-min')}">
       <button class="btn-ok" data-act="insadd">Agregar insumo</button></div>
     <div class="card" style="display:grid;gap:8px;border:2px solid var(--gold)"><b>📷 Escanear factura de compra</b>
-      <p class="mut" style="margin:0">Saca una foto a la factura o boleta (o sube el PDF). Robi lee el proveedor, el número y cada producto; tú revisas y recién ahí se suma al stock.</p>
+      <p class="mut" style="margin:0">Saca una foto a la factura o boleta (o sube el PDF). La IA lee el proveedor, el número y cada producto; tú revisas y recién ahí se suma al stock.</p>
       ${S.facLee ? '<p style="margin:0"><b>Leyendo la factura…</b> <span class="mut">puede tardar unos segundos</span></p>' : `<label class="btn" style="cursor:pointer;text-align:center">📷 Escanear factura<input type="file" accept="image/*,application/pdf" hidden data-factura="1"></label>`}</div>
     <div class="card" style="display:grid;gap:8px"><b>Registrar compra a mano</b>
       <label class="mut">Insumo<select id="c-ins" data-keep><option value="">Elige el insumo…</option>${ins.map(i => `<option value="${i.id}" ${S.f['c-ins'] === i.id ? 'selected' : ''}>${esc(i.n)} (${esc(unTxt(i.u))})</option>`).join('')}</select></label>
@@ -1936,7 +1796,6 @@ async function subirFoto(inp) {
 document.addEventListener('change', e => {
   if (e.target && e.target.dataset && e.target.dataset.foto) { subirFoto(e.target); return; }
   if (e.target && e.target.dataset && e.target.dataset.factura) { escanearFactura(e.target); return; }
-  if (e.target.dataset && e.target.dataset.act === 'robi-auto') { robiLS('pr-robi-auto', e.target.checked ? '1' : null); if (e.target.checked) { robiLS('pr-robi-ya', '1'); robiHablar(robiBurbuja().m.txt); } else window.Robi.voz.callar(); return; }
   if (e.target.dataset && 'keep' in e.target.dataset) S.f[e.target.id] = e.target.value;
   if (e.target.id === 'metodo') { S.metodo = e.target.value; render(); }
   if (['tr-mt', 'tab-mt', 'tam'].includes(e.target.id)) render();
@@ -2817,17 +2676,6 @@ document.addEventListener('click', async e => {
       else if (a === 'quitarpin') {
         if (esAdm() && confirm('¿Desactivar los accesos por PIN? Todos volverán a ver todo.')) { const r = await pinSet('admin', 'admin', ''); if (r.error && sinFuncion(r.error)) fallo(await sb.from('resto_locales').update({ admin_pin: null }).eq('id', D.id)); else fallo(r); }
       }
-      else if (a === 'robi-voz') { robiLS('pr-robi-ya', '1'); const b = robiBurbuja(); if (window.Robi.voz.hablando()) { window.Robi.voz.callar(); robiRefresh(); } else robiHablar(b.m.txt); }
-      else if (a === 'robi-preg') { robiPreguntar((document.getElementById('robi-in') || {}).value); }
-      else if (a === 'robi-volver') { S.robiR = null; ROBI_IA.hist = []; robiRefresh(); }
-      else if (a === 'robi-q') { robiPreguntar(d.q); }
-      else if (a === 'robi-revisar') { robiPreguntar('Revisa los cobros, gastos y la caja del turno. ¿Hay algún cobro repetido, forma de pago mal anotada o algo que no cuadre? Si la evidencia es clara, propón la solución.'); }
-      else if (a === 'robi-vig') { const v = VIG.lista.find(x => x.id === d.id); if (v) robiPreguntar('Revisa esta alerta de caja y, si la evidencia es clara, propón la solución: ' + v.titulo + '. ' + v.detalle); }
-      else if (a === 'robi-aut') { await robiResolver(d.id, true); }
-      else if (a === 'robi-rech') { await robiResolver(d.id, false); }
-      else if (a === 'robi-min') { if (robiMovio) return; robiLS('pr-robi-min', robiMin() ? '0' : '1'); const r = document.getElementById('robi'); if (r) r.classList.toggle('min', robiMin()); }
-      else if (a === 'robi-ocultar') { window.Robi.voz.callar(); robiLS('pr-robi-off', '1'); render(); }
-      else if (a === 'robi-mostrar') { robiLS('pr-robi-off', null); render(); }
       else if (a === 'settramo' && esIng()) { const v = Math.min(4, Math.max(1, Math.round(+$('#tramo-sel').value) || 4)); if (!fallo(await sb.from('resto_locales').update({ tramo: v }).eq('id', D.id))) toast('Tramo ' + v + ' · ' + TRAMOS[v - 1].nombre, 'tk-l'); }
       else if (a === 'qrtoggle' && esAdm()) { fallo(await sb.from('resto_locales').update({ qr_activo: !L().qr }).eq('id', D.id)); }
       else if (a === 'qrimprimir' && esAdm()) { imprimirQR(); }
@@ -2878,15 +2726,15 @@ const VIG = { lista: [], vistas: new Set(), ult: 0, firma: '' };
 function sonarAlerta() { for (let i = 0; i < 4; i++) { tono(880, i * 0.9, 0.42, 'sawtooth', 1); tono(660, i * 0.9 + 0.45, 0.42, 'sawtooth', 1); } vibra([500, 200, 500, 200, 500, 200, 500]); }
 function vigHTML() {
   if (!VIG.lista.length || !S.user || !D || !esAdm()) return '';
-  const g = VIG.lista.slice(0, 3).map(a => `<div class="vig-i ${a.gravedad === 'alta' ? 'alta' : 'media'}"><b>🚨 ${esc(a.titulo)}</b><div>${esc(a.detalle)}</div>${a.revisar ? `<div class="vig-r">Qué revisar: ${esc(a.revisar)}</div>` : ''}<div class="robi-btns"><button class="btn" data-act="vig-visto" data-id="${esc(a.id)}">Entendido, lo estoy revisando</button><button class="btn-line" data-act="robi-vig" data-id="${esc(a.id)}">🤖 Que Robi lo revise y proponga solución</button></div></div>`).join('');
-  return `<div class="vig" role="alert"><div class="vig-t">ALERTA DE CAJA · Robi detectó ${VIG.lista.length === 1 ? 'algo para revisar' : VIG.lista.length + ' cosas para revisar'}</div>${g}${VIG.lista.length > 3 ? `<div class="vig-m">… y ${VIG.lista.length - 3} más</div>` : ''}</div>`;
+  const g = VIG.lista.slice(0, 3).map(a => `<div class="vig-i ${a.gravedad === 'alta' ? 'alta' : 'media'}"><b>🚨 ${esc(a.titulo)}</b><div>${esc(a.detalle)}</div>${a.revisar ? `<div class="vig-r">Qué revisar: ${esc(a.revisar)}</div>` : ''}<div class="vig-btns"><button class="btn" data-act="vig-visto" data-id="${esc(a.id)}">Entendido, lo estoy revisando</button></div></div>`).join('');
+  return `<div class="vig" role="alert"><div class="vig-t">ALERTA DE CAJA · Se detectó ${VIG.lista.length === 1 ? 'algo para revisar' : VIG.lista.length + ' cosas para revisar'}</div>${g}${VIG.lista.length > 3 ? `<div class="vig-m">… y ${VIG.lista.length - 3} más</div>` : ''}</div>`;
 }
-/* Cobros repetidos en vivo (Robi): se calculan en este equipo con las cuentas ya cargadas; "Entendido" se recuerda aquí. */
-const dupVistos = () => { try { return new Set(JSON.parse(robiLS('pr-dup-vistos') || '[]')); } catch (e) { return new Set(); } };
+/* Cobros repetidos en vivo (vigilancia.js): se calculan en este equipo con las cuentas ya cargadas; "Entendido" se recuerda aquí. */
+const dupVistos = () => { try { return new Set(JSON.parse(lsx('pr-dup-vistos') || '[]')); } catch (e) { return new Set(); } };
 async function dupAlertas() {
-  if (!window.Robi || !window.Robi.duplicados || !D) return [];
+  if (!window.VigCaja || !D) return [];
   const ya = dupVistos(), ahora = Date.now();
-  const cand = window.Robi.duplicados(D.cuentas, ahora).filter(a => !ya.has(a.id));
+  const cand = window.VigCaja.duplicados(D.cuentas, ahora).filter(a => !ya.has(a.id));
   if (!cand.length) return [];
   /* confirma contra lo pedido (comandas de las últimas 12 h, también las cerradas); si no se puede consultar, no suena: mejor callar que acusar un cobro legítimo */
   try {
@@ -2894,7 +2742,7 @@ async function dupAlertas() {
     const q = await sb.from('resto_comandas').select('mesa,items,created_at').eq('local_id', D.id).in('mesa', mesas).gte('created_at', new Date(ahora - 12 * 3600000).toISOString());
     if (!q || q.error) return [];
     const com = (q.data || []).map(r => ({ mesa: r.mesa, items: r.items, t: +new Date(r.created_at) }));
-    return window.Robi.duplicados(D.cuentas, ahora, undefined, undefined, com).filter(a => !ya.has(a.id));
+    return window.VigCaja.duplicados(D.cuentas, ahora, undefined, undefined, com).filter(a => !ya.has(a.id));
   } catch (e) { return []; }
 }
 async function vigRevisar() {
@@ -2912,14 +2760,14 @@ async function vigRevisar() {
     const recordar = altas.length && Date.now() - VIG.ult > 120000;   // mientras haya una alerta grave sin ver, vuelve a sonar cada 2 minutos
     if (nuevas.some(a => a.gravedad === 'alta') || recordar) {
       VIG.ult = Date.now(); sonarAlerta();
-      const a0 = altas[0]; if (a0) { toast('ALERTA DE CAJA · ' + a0.titulo, 'tk-c'); try { if (window.Robi && window.Robi.voz.ok() && robiLS('pr-robi-auto') === '1') robiHablar('Atención. Alerta de caja. ' + a0.titulo + '.'); } catch (e) {} }
+      const a0 = altas[0]; if (a0) { toast('ALERTA DE CAJA · ' + a0.titulo, 'tk-c'); }
     } else if (nuevas.length) { sonarListo(); toast('AVISO DE CAJA · ' + nuevas[0].titulo, 'tk-l'); }
   }
   return cambio;
 }
 async function vigVisto(id) {
   if (String(id).startsWith('dup-')) {
-    const s = dupVistos(); s.add(id); robiLS('pr-dup-vistos', JSON.stringify([...s].slice(-200)));
+    const s = dupVistos(); s.add(id); lsx('pr-dup-vistos', JSON.stringify([...s].slice(-200)));
     VIG.lista = VIG.lista.filter(a => a.id !== id); VIG.firma = VIG.lista.map(a => a.id).join(',');
     return;
   }
