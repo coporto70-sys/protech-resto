@@ -1610,6 +1610,16 @@ function tortaCardHTML(t) {
     <div style="text-align:right"><div class="mut">Total ${money(t.precio)}</div><div class="mut">Abonado ${money(ab)}</div><b style="color:${sal ? 'var(--bad)' : 'var(--ok)'}">${sal ? 'Saldo ' + money(sal) : 'Pagada'}</b></div></div>
     ${vivos.map(a => `<div class="mut" style="margin-top:4px;display:flex;justify-content:space-between;gap:8px;align-items:center"><span>Abono ${money(a.m)} · ${esc(abTxt(a))} · ${hora(a.t)}${a.por ? ' · ' + esc(a.por) : ''}</span>${esAdm() ? `<button class="btn-line" style="padding:2px 8px;font-size:.8rem" data-act="tqabanul" data-id="${a.id}">Anular</button>` : ''}</div>`).join('')}${acc}</div>`;
 }
+/* Encargos de torta que dejó el asistente de WhatsApp (por confirmar). Se cargan solo al abrir esta pestaña. */
+function waSolHTML() {
+  if (S.wsol === undefined) { S.wsol = null; sb.from('resto_wa_solicitudes').select('id,tipo,telefono,nombre,descripcion,entrega_at,nota,created_at').eq('local_id', D.id).eq('estado', 'nueva').order('created_at').limit(30)
+    .then(r => { S.wsol = r && !r.error ? (r.data || []).filter(x => (x.tipo || 'torta') === 'torta') : []; if (S.view === 'tortas' && S.wsol.length) render(); }, () => { S.wsol = []; }); }
+  if (!S.wsol || !S.wsol.length) return '';
+  const f = t => t ? new Date(t).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'sin fecha';
+  return `<div class="card" style="margin-bottom:12px;border:2px solid #25d366"><b>💬 Encargos pedidos por WhatsApp (${S.wsol.length})</b><p class="mut" style="margin:4px 0 8px">El asistente los dejó por confirmar: no tienen precio ni abono. Llama o escribe al cliente, y toca "Pasar a encargo" para completarlo en el formulario.</p>
+    ${S.wsol.map(s => `<div class="row" style="align-items:flex-start;gap:8px"><div><b>${esc(s.nombre || 'Cliente')}</b> · <a href="https://wa.me/${esc(String(s.telefono || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">${esc(s.telefono || '')}</a><div>${esc(s.descripcion || '')}</div><div class="mut">Retira: ${f(s.entrega_at)}${s.nota ? ' · ' + esc(s.nota) : ''}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn" data-act="wsol-pasar" data-id="${esc(s.id)}">Pasar a encargo</button><button class="btn-line" data-act="wsol-desc" data-id="${esc(s.id)}">Descartar</button></div></div>`).join('')}</div>`;
+}
 function tortasHTML() {
   const l = L();
   if (!l.tortaOk) return `<h2>Ventas de tortas</h2><div class="card"><b>Falta activar esta pestaña</b><p class="mut" style="margin:6px 0 0">Protech debe ejecutar la migración 030 en Supabase para poder guardar los encargos de tortas.</p></div>`;
@@ -1626,7 +1636,7 @@ function tortasHTML() {
   const lista = dias.map(d => `<div class="piso">${lblDia(d)}${d < hoyS ? ' · <span style="color:var(--bad)">atrasada</span>' : ''}</div>` + vis.filter(t => diaTorta(t) === d).map(tortaCardHTML).join('')).join('') || `<div class="card"><p class="mut">${sel ? 'No hay entregas ese día.' : 'No hay tortas encargadas pendientes.'}</p></div>`;
   const ret = l.tortas.filter(t => t.est === 'retirada').sort((a, b) => +new Date(b.ret || b.ent) - +new Date(a.ret || a.ent)).slice(0, 8);
   const hist = ret.length ? `<div class="piso">Retiradas recientes</div><div class="card">${ret.map(t => `<div class="row"><div>${esc(t.cli)} · ${esc(t.desc)}<div class="mut">${t.tel ? esc(t.tel) + ' · ' : ''}entregada ${hora(+new Date(t.ret || t.ent))}</div></div><b>${money(t.precio)}</b></div>`).join('')}</div>` : '';
-  return `<h2>Ventas de tortas</h2><div class="cols"><div>${cal}${lista}${hist}</div>${tortaFormHTML(l)}</div>`;
+  return `<h2>Ventas de tortas</h2>${waSolHTML()}<div class="cols"><div>${cal}${lista}${hist}</div>${tortaFormHTML(l)}</div>`;
 }
 function actualizaVueltoT() {
   const v = $('#tr-vuelto'); if (!v) return; const rc = S.f['tr-rc'];
@@ -2156,7 +2166,7 @@ document.addEventListener('click', async e => {
     if (a === 'rec') { S.rc = d.v; render(); return; }
     if (a === 'activarsonido') { ctx(); sonarListo(); pantalla(); setTimeout(render, 400); return; }
     if (a === 'navmas') { S.navMas = !S.navMas; render(); return; }
-    if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') { S.rp = null; S.rrhhP = undefined; } if (d.v === 'asis') { S.asis = undefined; S.asisMsg = null; } if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
+    if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') { S.rp = null; S.rrhhP = undefined; } if (d.v === 'tortas') S.wsol = undefined; if (d.v === 'asis') { S.asis = undefined; S.asisMsg = null; } if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
     else if (a === 'mesa') { S.an = null; S.anp = null; delete S.f['bus-mos']; S.mesa = +d.n; S.cart = {}; S.note = ''; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'volver') { S.an = null; S.anp = null; delete S.f['bus-mos']; if (S.back) { S.view = S.back; S.back = null; } S.mesa = null; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'inc') { const it = L().menu.find(x => x.id === d.id); if (!(it && it.s != null && (S.cart[d.id] || 0) >= it.s)) S.cart[d.id] = (S.cart[d.id] || 0) + 1; }
@@ -2629,6 +2639,8 @@ document.addEventListener('click', async e => {
       }
       else if (a === 'tqdia') { S.tcd = d.d || ''; if (d.d) S.tcm = d.d.slice(0, 7); }
       else if (a === 'tqmes') { const [y, m] = (S.tcm || hoyIso().slice(0, 7)).split('-').map(Number); S.tcm = fechaIso(new Date(y, m - 1 + (+d.v || 0), 1)).slice(0, 7); }
+      else if (a === 'wsol-pasar') { const s = (S.wsol || []).find(x => x.id === d.id); if (s) { const e = s.entrega_at ? new Date(s.entrega_at) : null; S.ted = null; S.f = { tn: s.nombre || '', tt: s.telefono || '', td: s.descripcion || '', tnota: [s.nota, 'Pedido por WhatsApp'].filter(Boolean).join(' · '), ...(e ? { tf: fechaIso(e), th: e.toTimeString().slice(0, 5) } : {}) }; S.wsolSel = s.id; if (e) S.tcm = fechaIso(e).slice(0, 7); toast('Completa el precio y el abono, y guarda el encargo', 'tk-l'); } }
+      else if (a === 'wsol-desc') { if (confirm('¿Descartar este pedido de WhatsApp? No se crea ningún encargo.')) { if (!fallo(await sb.from('resto_wa_solicitudes').update({ estado: 'descartada' }).eq('id', d.id))) { S.wsol = (S.wsol || []).filter(x => x.id !== d.id); if (S.wsolSel === d.id) S.wsolSel = null; } } }
       else if (a === 'tqcrear') {
         const f = S.f, cli = (f.tn || '').trim(), desc = (f.td || '').trim(), precio = Math.round(+f.tp || 0), fecha = f.tf || hoyIso(), h = f.th || '';
         const ab = S.ted ? 0 : Math.max(0, Math.round(+f.ta || 0)), met = f.tam || 'Efectivo', pe = Math.round(+f.tae || 0), ed = S.ted ? L().tortas.find(x => x.id === S.ted) : null;
@@ -2646,6 +2658,7 @@ document.addEventListener('click', async e => {
             if (!fallo(await sb.from('resto_tortas').insert({ id, local_id: D.id, cliente: cli, telefono: tel, descripcion: desc, precio, entrega_at: ent, nota, creado_por: S.quien || 'Administradora' }))) {
               if (ab > 0) await ensureSes();
               if (ab > 0 && fallo(await sb.from('resto_tortas_abonos').insert({ local_id: D.id, torta_id: id, monto: ab, metodo: met, ...(met === 'Mixto' ? { pago_efec: pe } : {}), turno_id: D.turno ? D.turno.id : null, recibido_por: S.quien || 'Administradora' }))) alert('El encargo se guardó, pero el abono no. Regístralo con "+ Abono".');
+              if (S.wsolSel) { const sid = S.wsolSel; S.wsolSel = null; await sb.from('resto_wa_solicitudes').update({ estado: 'atendida' }).eq('id', sid); S.wsol = (S.wsol || []).filter(x => x.id !== sid); }
               S.f = {}; S.tcm = fecha.slice(0, 7); toast('Encargo guardado para el ' + new Date(fecha + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long' }), 'tk-l');
             }
           }

@@ -1233,4 +1233,25 @@ def RH3(pg):
 PANEL={'ok':True,'activos':2,'hoy':[{'nombre':'Ana','turno':'Mañana','inicio':'07:00','fin':'15:00','entrada':'07:12','salida':None,'atraso':12,'tolerancia':5},{'nombre':'Beto','turno':'Tarde','inicio':'14:00','fin':'22:00','entrada':None,'salida':None,'atraso':None,'tolerancia':5}],'falta':{'ubicacion':True,'sin_rut':['Beto'],'sin_sueldo':['Ana','Beto'],'sin_turno_semana':['Beto']}}
 e=run({'email':'u','role':'','db':db_roles(),'panel':PANEL},RH3,LS_ADM); print('ERR RH3',e)
 
+# ---- 047: encargos de torta que deja el asistente de WhatsApp ----
+def ws_db():
+    d=tt_db(); d['resto_tortas']=[]; d['resto_tortas_abonos']=[]
+    d['resto_wa_solicitudes']=[{'id':'W1','local_id':'L1','tipo':'torta','telefono':'56911112222','nombre':'Pía Rojas','descripcion':'Torta de chocolate 15 personas','entrega_at':'2027-01-10T18:00:00Z','nota':'Sin nueces','estado':'nueva','created_at':iso(30)},
+                                {'id':'W2','local_id':'L1','tipo':'torta','telefono':'56933334444','nombre':'Juan','descripcion':'Torta tres leches','entrega_at':None,'nota':None,'estado':'nueva','created_at':iso(20)}]
+    return d
+def WS1(pg):
+    pg.click('[data-act="tab"][data-v="tortas"]'); pg.wait_for_timeout(500)
+    t=pg.inner_text('#app')
+    check('WS1: se ven los encargos pedidos por WhatsApp', 'Encargos pedidos por WhatsApp (2)' in t and 'Pía Rojas' in t and 'Sin nueces' in t)
+    pg.click('[data-act="wsol-pasar"][data-id="W1"]'); pg.wait_for_timeout(300)
+    check('WS1: "Pasar a encargo" llena el formulario', pg.input_value('#tn')=='Pía Rojas' and pg.input_value('#td')=='Torta de chocolate 15 personas' and pg.input_value('#tt')=='56911112222')
+    pg.fill('#tp','30000'); pg.click('[data-act="tqcrear"]'); pg.wait_for_timeout(500)
+    db=pg.evaluate('window.__DB')
+    check('WS1: al guardar se crea la torta y la solicitud queda atendida', len(db['resto_tortas'])==1 and [s['estado'] for s in db['resto_wa_solicitudes'] if s['id']=='W1']==['atendida'])
+    pg.on('dialog',lambda x:x.accept())
+    pg.click('[data-act="wsol-desc"][data-id="W2"]'); pg.wait_for_timeout(400)
+    db=pg.evaluate('window.__DB')
+    check('WS1: descartar no crea torta y saca el pedido de la lista', len(db['resto_tortas'])==1 and [s['estado'] for s in db['resto_wa_solicitudes'] if s['id']=='W2']==['descartada'] and 'Encargos pedidos por WhatsApp' not in pg.inner_text('#app'))
+e=run({'email':'u','role':'','db':ws_db()},WS1); print('ERR WS1',e)
+
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)
