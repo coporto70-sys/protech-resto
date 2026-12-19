@@ -41,8 +41,17 @@ def run(scen, fn, ls='', vp=None):
         pg.route('**/@supabase/supabase-js@2',lambda r:r.fulfill(body='/*stub*/',content_type='application/javascript'))
         pg.route('**/functions/v1/admin-resto',lambda r:r.fulfill(json={'locales':[{'id':'L1','nombre':'Super Pastel','mesas':8,'usuarios':[{'email':'dueno@sp.cl','confirmado':True},{'email':'nuevo@sp.cl','confirmado':False}]},{'id':'L2','nombre':'Café Valeria','mesas':5,'usuarios':[]}]}))
         pg.route('**/functions/v1/resto-robi',lambda r:robi_fn(r,scen))
+        pg.route('**/functions/v1/resto-voz',lambda r:voz_fn(r,scen))
         pg.goto('http://127.0.0.1:'+str(PORT)+'/index.html'); pg.wait_for_timeout(800)
         fn(pg); b.close(); return errs
+VOZ_REQ=[]
+def voz_fn(r,scen):
+    # Simula la función resto-voz (Claude): responde lo que el escenario diga para cada frase
+    try: body=json.loads(r.request.post_data or '{}')
+    except Exception: body={}
+    VOZ_REQ.append({'body':body,'rol':r.request.headers.get('x-rol-token','')})
+    resp=(scen.get('voz') or {}).get(body.get('texto',''),{'accion':'no_entiendo','aclaracion':'No te entendí.'})
+    r.fulfill(json=resp)
 ROBI_REQ=[]
 def robi_fn(r,scen):
     # Simula la función resto-robi: sin 'robi' en el escenario responde como si no hubiera IA (Robi usa la guía fija)
@@ -1253,5 +1262,77 @@ def WS1(pg):
     db=pg.evaluate('window.__DB')
     check('WS1: descartar no crea torta y saca el pedido de la lista', len(db['resto_tortas'])==1 and [s['estado'] for s in db['resto_wa_solicitudes'] if s['id']=='W2']==['descartada'] and 'Encargos pedidos por WhatsApp' not in pg.inner_text('#app'))
 e=run({'email':'u','role':'','db':ws_db()},WS1); print('ERR WS1',e)
+
+# ---- Caja por voz (voz.js + resto-voz) ----
+# Micrófono y voz falsos: cada vez que se escucha, el navegador "oye" la siguiente frase de window.__FRASES; hablar termina al tiro.
+VOZ_MOCK = """
+window.__FRASES=[]; window.__DICHO=[];
+class FakeSR{ constructor(){ this.lang=''; } start(){ const t=window.__FRASES.shift(); setTimeout(()=>{ if(t!==undefined&&t!==null&&this.onresult){ const r=[{0:{transcript:t},isFinal:true,length:1}]; this.onresult({resultIndex:0,results:r}); } if(this.onend) this.onend(); },60); } abort(){} stop(){} }
+window.SpeechRecognition=FakeSR; window.webkitSpeechRecognition=FakeSR;
+const _ss={ speak(u){ window.__DICHO.push(u.text); setTimeout(()=>u.onend&&u.onend(),10); }, cancel(){}, getVoices(){ return []; }, onvoiceschanged:null };
+Object.defineProperty(window,'speechSynthesis',{value:_ss,configurable:true});
+window.SpeechSynthesisUtterance=function(t){ this.text=t; };
+"""
+def voz_db():
+    d=base_db()
+    d['resto_comandas']=[{'id':'v1','local_id':'L1','mesa':3,'items':[{'n':'Café','q':2,'p':2500},{'n':'Torta','q':1,'p':4000}],'nota':'','estado':'entregado','garzon':'Ana','created_at':iso(30),'cerrada':False}]
+    return d
+VOZ_RESP={
+  'cobra la mesa 3 con tarjeta':{'accion':'cobrar','mesa':3,'metodo':'Tarjeta','recibido':None,'sin_propina':False,'aclaracion':''},
+  'cobra la 3 en efectivo paga con 20 lucas':{'accion':'cobrar','mesa':3,'metodo':'Efectivo','recibido':20000,'sin_propina':False,'aclaracion':''},
+  'cuanto debe la 3':{'accion':'consultar','mesa':3,'metodo':None,'recibido':None,'sin_propina':False,'aclaracion':''},
+  'cobra la mesa 3':{'accion':'cobrar','mesa':3,'metodo':None,'recibido':None,'sin_propina':False,'aclaracion':''},
+}
+def habla(pg,*frases):
+    pg.evaluate('f=>{window.__FRASES.push(...f)}',list(frases)); pg.click('#vz-btn'); pg.wait_for_timeout(900)
+def nuevas(pg): return [c for c in pg.evaluate('window.__DB')['resto_cuentas'] if c.get('mesa')==3]
+
+def VZ1(pg):
+    check('VZ1: aparece el micrófono para quien cobra', pg.locator('#vz-btn').is_visible())
+    habla(pg,'cobra la mesa 3 con tarjeta','sí')
+    dicho=' '.join(pg.evaluate('window.__DICHO'))
+    check('VZ1: confirma en voz alta antes de cobrar', '¿Cobro Mesa 3 por' in dicho and 'con tarjeta' in dicho and 'con propina' in dicho)
+    pg.wait_for_timeout(1800)
+    cu=nuevas(pg); db=pg.evaluate('window.__DB')
+    check('VZ1: con el "sí" queda cobrada con tarjeta por el flujo normal', len(cu)==1 and cu[0]['metodo']=='Tarjeta' and cu[0]['total']==9000 and cu[0]['propina']==900)
+    check('VZ1: la mesa queda cerrada y avisa "Listo"', [c['cerrada'] for c in db['resto_comandas'] if c['id']=='v1']==[True] and 'Listo, Mesa 3 cobrada' in ' '.join(pg.evaluate('window.__DICHO')))
+    req=VOZ_REQ[-1]['body']
+    check('VZ1: a la IA solo se le manda la frase y las mesas abiertas', req.get('texto')=='cobra la mesa 3 con tarjeta' and [m['n'] for m in req.get('mesas',[])]==[3] and req['mesas'][0]['t']==9000)
+e=run({'email':'dueno@sp.cl','role':'','db':voz_db(),'voz':VOZ_RESP},VZ1,VOZ_MOCK); print('ERR VZ1',e)
+
+def VZ2(pg):
+    habla(pg,'cobra la 3 en efectivo paga con 20 lucas','no, espera')
+    dicho=' '.join(pg.evaluate('window.__DICHO'))
+    check('VZ2: dice el vuelto en la pregunta', 'Paga con 20.000 pesos, el vuelto es 10.100 pesos' in dicho)
+    check('VZ2: con "no" no se cobra nada y el cobro queda en pantalla', len(nuevas(pg))==0 and 'Cerrar cuenta' in pg.inner_text('#app') and 'No cobré nada' in dicho)
+    pg.click('[data-vz="cerrar"]'); pg.wait_for_timeout(200)
+    habla(pg,'cuanto debe la 3')
+    dicho=pg.evaluate('window.__DICHO')[-1]
+    check('VZ2: consulta lo que debe la mesa', 'debe 9.000 pesos' in dicho and '2 Café' in dicho and 'Ana' in dicho)
+e=run({'email':'dueno@sp.cl','role':'','db':voz_db(),'voz':VOZ_RESP},VZ2,VOZ_MOCK); print('ERR VZ2',e)
+
+def VZ3(pg):
+    habla(pg,'cobra la mesa 3','eh no sé')
+    dicho=' '.join(pg.evaluate('window.__DICHO'))
+    check('VZ3: si no dijo cómo paga, lo pregunta', 'efectivo, tarjeta o transferencia' in dicho and pg.locator('[data-vz="m"]').count()==3)
+    pg.click('[data-vz="m"][data-m="Efectivo"]'); pg.wait_for_timeout(500)
+    pg.evaluate('window.__FRASES.length=0')
+    check('VZ3: tras elegir efectivo pide confirmar con botones', pg.locator('[data-vz="si"]').count()==1 and len(nuevas(pg))==0)
+    pg.click('[data-vz="si"]'); pg.wait_for_timeout(900)
+    cu=nuevas(pg)
+    check('VZ3: el botón "Sí, cobrar" cobra en efectivo', len(cu)==1 and cu[0]['metodo']=='Efectivo')
+e=run({'email':'dueno@sp.cl','role':'','db':voz_db(),'voz':VOZ_RESP},VZ3,VOZ_MOCK); print('ERR VZ3',e)
+
+def VZ4(pg):
+    check('VZ4: un garzón sin caja no ve el micrófono', not pg.locator('#vz-btn').is_visible())
+e=run({'email':'u','role':'','db':db_roles(caja=False)},VZ4,VOZ_MOCK+LS_ANA); print('ERR VZ4',e)
+def VZ5(pg):
+    pg.click('[data-act="tab"][data-v="cocina"]'); pg.wait_for_timeout(1000)
+    check('VZ5: en Cocina no aparece el micrófono', not pg.locator('#vz-btn').is_visible())
+e=run({'email':'dueno@sp.cl','role':'','db':voz_db()},VZ5,VOZ_MOCK); print('ERR VZ5',e)
+def VZ6(pg):
+    pg.wait_for_timeout(1000)
+    check('VZ6: sin micrófono compatible en el navegador, no hay botón', pg.locator('#vz-btn').count()==0)
+e=run({'email':'dueno@sp.cl','role':'','db':voz_db()},VZ6,"delete window.SpeechRecognition; delete window.webkitSpeechRecognition;"); print('ERR VZ6',e)
 
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)
