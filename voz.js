@@ -64,16 +64,35 @@
 
   /* ---------- hablar ---------- */
   let VOZ = null;
-  const eligeVoz = () => { try { const vs = speechSynthesis.getVoices(); VOZ = vs.find(v => /es[-_]CL/i.test(v.lang)) || vs.find(v => /es[-_](419|MX|US|AR)/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null; } catch (e) {} };
-  try { eligeVoz(); speechSynthesis.onvoiceschanged = eligeVoz; } catch (e) {}
+  /* Elige una voz en español. Si el equipo no tiene ninguna en español, usa la que haya (mejor que quedarse callada). */
+  const eligeVoz = () => { try { const vs = speechSynthesis.getVoices() || []; VOZ = vs.find(v => /es[-_]CL/i.test(v.lang)) || vs.find(v => /es[-_](419|MX|US|AR|CO|PE)/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null; V.voces = vs.length; } catch (e) {} };
+  try { eligeVoz(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener('voiceschanged', eligeVoz) : (speechSynthesis.onvoiceschanged = eligeVoz); } catch (e) {}
+  /* iPhone/Safari y algunos Chrome solo dejan hablar si el primer audio sale dentro del toque: se "desbloquea" con un audio mudo al tocar el micrófono. */
+  let desbloqueada = false;
+  function desbloquea() {
+    if (desbloqueada) return; desbloqueada = true;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-ES'; speechSynthesis.speak(u); } catch (e) {}
+  }
   function di(txt) {
     return new Promise(res => {
       try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(txt); u.lang = (VOZ && VOZ.lang) || 'es-CL'; if (VOZ) u.voice = VOZ; u.rate = 1.05;
+        if (!VOZ) eligeVoz();
         let hecho = false; const fin = () => { if (!hecho) { hecho = true; res(); } };
-        u.onend = fin; u.onerror = fin; setTimeout(fin, 1200 + txt.length * 90);
-        speechSynthesis.speak(u);
+        const habla = () => {
+          try {
+            const u = new SpeechSynthesisUtterance(txt);
+            if (VOZ) { u.voice = VOZ; u.lang = VOZ.lang; } else u.lang = 'es-ES';
+            u.rate = 1.05; u.volume = 1;
+            u.onend = fin; u.onerror = fin;
+            try { speechSynthesis.resume(); } catch (e) {}
+            speechSynthesis.speak(u);
+            /* Chrome a veces se queda pegado en frases largas: un resume periódico lo destraba */
+            const k = setInterval(() => { if (hecho) clearInterval(k); else try { speechSynthesis.resume(); } catch (e) {} }, 5000);
+          } catch (e) { fin(); }
+        };
+        setTimeout(fin, 2500 + txt.length * 110);
+        /* cancelar y hablar en el mismo instante hace que Chrome se trague la frase: se espera un poquito */
+        if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(habla, 120); } else habla();
       } catch (e) { res(); }
     });
   }
@@ -231,12 +250,14 @@
   btn.addEventListener('click', () => {
     if (V.estado === 'escucha' || V.estado === 'confirma-escucha') { paraEscucha(); if (V.estado === 'escucha') V.estado = 'libre'; pinta(); return; }
     if (V.estado === 'piensa') return;
-    orden();
+    orden(); /* primero orden() (cancela audio anterior y abre el micrófono), después el audio mudo que desbloquea la voz */
+    desbloquea();
   });
   box.addEventListener('click', e => {
     const b = e.target.closest('[data-vz]'); if (!b) return;
     const a = b.dataset.vz;
     if (a === 'cerrar') return cerrar();
+    desbloquea();
     if (a === 'si') { paraEscucha(); V.estado = 'libre'; return ejecuta(); }
     if (a === 'no') { paraEscucha(); return cancela(); }
     if (a === 'm' && V.pend && V.pend.tipo === 'metodo') { paraEscucha(); V.estado = 'libre'; const x = V.pend.x; V.pend = null; return confirma({ ...x, metodo: b.dataset.m }); }
