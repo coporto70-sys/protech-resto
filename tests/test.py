@@ -1335,4 +1335,48 @@ def VZ6(pg):
     check('VZ6: sin micrófono compatible en el navegador, no hay botón', pg.locator('#vz-btn').count()==0)
 e=run({'email':'dueno@sp.cl','role':'','db':voz_db()},VZ6,"delete window.SpeechRecognition; delete window.webkitSpeechRecognition;"); print('ERR VZ6',e)
 
+# --- TV: pantalla de pedidos listos para la tele del local
+def tv_db():
+    db=base_db()
+    db['resto_comandas']=[
+     {'id':'t1','local_id':'L1','mesa':0,'items':[{'n':'Sándwich','q':1,'p':4000,'e':'cocina'}],'nota':'Juan','estado':'listo','garzon':'','created_at':iso(10),'cerrada':False},
+     {'id':'t2','local_id':'L1','mesa':5,'items':[{'n':'Lasaña','q':2,'p':6000,'e':'cocina'}],'nota':'','estado':'listo','garzon':'Ana','created_at':iso(12),'cerrada':False},
+     {'id':'t3','local_id':'L1','mesa':1003,'items':[{'n':'Torta','q':1,'p':9000,'e':'cocina'}],'nota':'','estado':'preparando','garzon':'','created_at':iso(5),'cerrada':False},
+     {'id':'t4','local_id':'L1','mesa':2,'items':[{'n':'Café','q':1,'p':2500,'e':'cafeteria'}],'nota':'','estado':'listo','garzon':'Ana','created_at':iso(3),'cerrada':False}]
+    db['resto_pedidos']=[{'id':'p3','local_id':'L1','num':1003,'tipo':'llevar','cliente':'María','cerrado':False}]
+    return db
+LS_TV="localStorage.setItem('pr-tv', JSON.stringify({lid:'L1'}));"
+def TV(pg):
+    pg.wait_for_timeout(400)
+    t=pg.inner_text('#app')
+    check('TV: muestra la pantalla de pedidos (Retira / Para servir)', 'Retira tu pedido' in t and 'Para servir' in t)
+    check('TV: mostrador listo con el nombre de la nota', 'Juan' in t)
+    check('TV: mesa lista con su garzón', 'Mesa 5' in t and 'Ana' in t and 'Lasaña' in t)
+    check('TV: para llevar en preparación con número', 'preparando' in t.lower() and '#3' in t)
+    check('TV: la cafetería no aparece (sale directo)', 'Mesa 2' not in t)
+    check('TV: botón para activar sonido', pg.locator('[data-act="tvon"]').count()==1)
+    check('TV: sin pestañas ni datos de caja', pg.locator('[data-act="tab"]').count()==0)
+    pg.click('[data-act="tvon"]'); pg.wait_for_timeout(200)
+    pg.evaluate("(()=>{const c=window.__DB.resto_comandas.find(x=>x.id==='t3'); c.estado='listo';})()")
+    pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(400)
+    t=pg.inner_text('#app')
+    check('TV: al quedar listo un pedido sale el aviso grande', 'Tu pedido está listo' in t and '#3' in t)
+    pg.evaluate("TVF.hasta=0; render()"); pg.wait_for_timeout(200)
+    pg.evaluate("(()=>{window.__DB.resto_comandas.find(x=>x.id==='t2').estado='entregado';})()")
+    pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(400)
+    check('TV: lo entregado desaparece', 'Lasaña' not in pg.inner_text('#app'))
+    pg.evaluate("window.confirm=()=>true"); pg.click('[data-act="tvsalir"]'); pg.wait_for_timeout(300)
+    check('TV: Salir vuelve a Resto normal', pg.locator('[data-act="tab"]').count()>0 and pg.evaluate("localStorage.getItem('pr-tv')") is None)
+e=run({'email':'dueno@sp.cl','role':'','db':tv_db()},TV,LS_TV,{'width':1280,'height':720}); print('ERR TV',e)
+def TV2(pg):
+    pg.evaluate("(()=>{window.__DB.resto_comandas=[]; })()"); pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(300)
+    check('TV2: sin pedidos muestra la carta y el aviso', 'aparecerá aquí' in pg.inner_text('#app'))
+e=run({'email':'dueno@sp.cl','role':'','db':tv_db()},TV2,LS_TV); print('ERR TV2',e)
+def TV3(pg):
+    t=pg.inner_text('#app')
+    check('TV3: con PIN, "¿Quién eres?" ofrece la Pantalla del local', 'Pantalla del local' in t)
+    pg.click('[data-act="qsel"][data-k="tv"]'); pg.wait_for_timeout(300)
+    check('TV3: entra a la pantalla sin PIN', 'Retira tu pedido' in pg.inner_text('#app') or 'aparecerá aquí' in pg.inner_text('#app'))
+e=run({'email':'u','role':'','db':db_roles()},TV3); print('ERR TV3',e)
+
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

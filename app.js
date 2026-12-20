@@ -123,7 +123,7 @@ function restaurarRol() {
 function quienHTML() {
   const g = D.garzones.filter(x => x.on), coc = D.cocineras.filter(x => x.on);
   const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  const tipo = k => k === 'admin' ? ['adm', '🔑'] : k === 'ing' ? ['ing', '⚙️'] : k === 'cocina' || k.startsWith('c:') ? ['coc', '👩‍🍳'] : ['', '☕'];
+  const tipo = k => k === 'tv' ? ['tv', '📺'] : k === 'admin' ? ['adm', '🔑'] : k === 'ing' ? ['ing', '⚙️'] : k === 'cocina' || k.startsWith('c:') ? ['coc', '👩‍🍳'] : ['', '☕'];
   const opt = (k, n, sub) => { const [c, e] = tipo(k); return `<button class="mesa" style="width:100%" data-act="qsel" data-k="${esc(k)}"><span class="quien-av ${c}">${esc(ini(n))}<i>${e}</i></span><b style="font-size:1.1rem">${esc(n)}</b><span>${sub}</span></button>`; };
   const h = new Date().getHours(), saludo = h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
   let sel = '';
@@ -135,7 +135,7 @@ function quienHTML() {
       <div style="display:flex;gap:8px"><button class="btn" style="flex:1" data-act="qok">Entrar</button><button class="btn-line" data-act="qback">Volver</button></div></div>`;
   }
   return `<header><div>${LOGO_TAZA}<div><b>${esc(D.name)}</b><small>Protech Resto</small></div></div><nav></nav><button class="btn-line" style="padding:6px 12px" data-act="logout">Salir</button></header>
-  <main><div class="quien-top"><div class="saludo">${saludo} ☕</div><h2>¿Quién eres?</h2><div class="mut">Elige tu nombre para empezar el turno</div></div><div class="grid quien-grid">${opt('admin', 'Administradora', 'Todo el local')}${g.map(x => opt('g:' + x.n, x.n, 'Mesas y cobros')).join('')}${coc.length ? coc.map(x => opt('c:' + x.n, x.n, 'Cocina · comandas')).join('') : opt('cocina', 'Cocina', 'Comandas')}${opt('ing', 'Carlos Oporto', 'Ingeniero de Software')}</div>${sel}</main>`;
+  <main><div class="quien-top"><div class="saludo">${saludo} ☕</div><h2>¿Quién eres?</h2><div class="mut">Elige tu nombre para empezar el turno</div></div><div class="grid quien-grid">${opt('admin', 'Administradora', 'Todo el local')}${g.map(x => opt('g:' + x.n, x.n, 'Mesas y cobros')).join('')}${coc.length ? coc.map(x => opt('c:' + x.n, x.n, 'Cocina · comandas')).join('') : opt('cocina', 'Cocina', 'Comandas')}${opt('ing', 'Carlos Oporto', 'Ingeniero de Software')}${opt('tv', 'Pantalla del local', 'Pedidos listos en la tele')}</div>${sel}</main>`;
 }
 
 const chipsOpc = sel => { const o = [...new Set(sel.flatMap(i => (i.o || '').split(',').map(x => x.trim()).filter(Boolean)))]; return o.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${o.map(x => `<button class="btn-line" style="padding:4px 10px" data-act="opc" data-o="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>` : ''; };
@@ -293,6 +293,89 @@ let WL = null;
 async function pantalla() { try { if (SND !== 'off' && 'wakeLock' in navigator && !WL && !document.hidden) { WL = await navigator.wakeLock.request('screen'); WL.addEventListener('release', () => { WL = null; }); } } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pantalla(); });
 
+/* ---------- Pantalla del local (tele de la cafetería: Android TV, Smart TV o un PC con monitor) ----------
+   Muestra en grande los pedidos que cocina marcó listos, con sonido:
+   · "Retira tu pedido": venta mostrador y para llevar/delivery (lo que el cliente espera en el mesón), con "Preparando" y "¡Listo!".
+   · "Para servir": mesas con un plato listo y el garzón que debe llevarlo.
+   Sin pedidos listos, pasa las fotos de la carta. Solo mira: no cambia nada en la base.
+   Se entra desde "¿Quién eres?" → Pantalla del local, o abriendo resto.protechdigital.cl/?pantalla (queda fija aunque la tele se apague). */
+const TV_URL = /[?&#]pantalla\b/i.test(location.search + location.hash);
+const TV_MIN = 15;                 /* un pedido listo se deja de mostrar a los 15 min aunque nadie marque "Entregado" */
+const TVV = new Map();             /* id de comanda → momento en que esta pantalla la vio lista */
+let TVPREV = null, TVF = null, TVSL = 0, TVT = null, TVPOLL = 0;
+const tvGuardado = () => { try { const r = JSON.parse(localStorage.getItem('pr-tv') || 'null'); return !!(r && D && r.lid === D.id); } catch (e) { return false; } };
+function entrarTV() {
+  RTOK = ''; S.rol = 'pantalla'; S.quien = 'Pantalla'; S.qk = null; S.pinErr = ''; S.mesa = null; S.garzon = '';
+  try { localStorage.setItem('pr-tv', JSON.stringify({ lid: D.id })); localStorage.removeItem('pr-rol'); localStorage.removeItem('pr-cocina'); } catch (e) {}
+  TVPREV = null; pantalla(); tvTicker();
+}
+function salirTV() { try { localStorage.removeItem('pr-tv'); } catch (e) {} clearInterval(TVT); TVT = null; TVF = null; S.tvOn = false; S.rol = null; S.quien = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+const esTV = () => S.rol === 'pantalla';
+function tvSonar() { for (let k = 0; k < 2; k++) { const b = k * 1.6; tono(1047, b, 0.5, 'sine', 0.9); tono(784, b + 0.45, 0.5, 'sine', 0.9); tono(1319, b + 0.9, 0.7, 'sine', 0.9); } }
+/* Qué se muestra: comandas de cocina (la cafetería sale directo de la mesa y no pasa por aquí) */
+function tvDatos() {
+  const now = Date.now(), cm = D.comandas.filter(c => !c.cerrada && !esCafe(c));
+  cm.forEach(c => { if (c.estado === 'listo' && !TVV.has(c.id)) TVV.set(c.id, now); });
+  [...TVV.keys()].forEach(id => { const c = cm.find(x => x.id === id); if (!c || c.estado !== 'listo') TVV.delete(id); });
+  const vivo = c => c.estado === 'listo' && now - (TVV.get(c.id) || now) < TV_MIN * 60000;
+  const mesonDe = c => c.mesa === 0 || c.mesa >= 1000;
+  const listos = cm.filter(vivo), prep = cm.filter(c => mesonDe(c) && (c.estado === 'pendiente' || c.estado === 'preparando'));
+  const porMesa = arr => { const g = new Map(); arr.forEach(c => { const k = c.mesa === 0 ? 'm:' + c.id : 'n:' + c.mesa; if (!g.has(k)) g.set(k, []); g.get(k).push(c); }); return [...g.values()].map(cs => ({ cs, mesa: cs[0].mesa, t: Math.max(...cs.map(c => TVV.get(c.id) || c.t)) })).sort((a, b) => b.t - a.t); };
+  return { meson: porMesa(listos.filter(mesonDe)), sala: porMesa(listos.filter(c => !mesonDe(c))), prep: porMesa(prep).reverse(), ids: new Set(listos.map(c => c.id)) };
+}
+/* Nombre que ve el cliente: para llevar "#12 · Juan"; mostrador, la nota que dejó la caja (p. ej. su nombre) o lo que pidió */
+function tvMeson(g) {
+  if (g.mesa >= 1000) { const p = pedDe(g.mesa); return { big: '#' + (g.mesa - 1000), sub: p && p.cliente ? p.cliente : (p && p.tipo === 'delivery' ? 'Delivery' : 'Para llevar') }; }
+  const c = g.cs[0], nota = (c.note || '').trim();
+  const its = c.items.map(i => (i.q > 1 ? i.q + '× ' : '') + i.n).join(', ');
+  return nota && nota.length <= 24 ? { big: nota, sub: its } : { big: its.length > 34 ? its.slice(0, 32) + '…' : its, sub: nota || 'Mostrador' };
+}
+const tvMesaNom = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
+function tvCheck(dat) {
+  const nuevos = [...dat.ids].filter(id => TVPREV && !TVPREV.has(id));
+  TVPREV = dat.ids;
+  if (!nuevos.length) return;
+  const g = [...dat.meson, ...dat.sala].find(x => x.cs.some(c => nuevos.includes(c.id)));
+  if (g) { const m = g.mesa === 0 || g.mesa >= 1000; const t = m ? tvMeson(g) : null;
+    TVF = { hasta: Date.now() + 7000, tit: m ? '¡Tu pedido está listo!' : 'Listo para servir', big: m ? t.big : tvMesaNom(g.mesa), sub: m ? 'Retíralo en el mesón' + (t.sub && g.mesa >= 1000 ? ' · ' + t.sub : '') : (g.cs.find(c => c.garzon) || {}).garzon ? 'Garzón: ' + g.cs.find(c => c.garzon).garzon : 'Garzón disponible, por favor' }; }
+  if (S.tvOn) tvSonar();
+}
+function tvHTML() {
+  const dat = tvDatos(); tvCheck(dat);
+  const h = new Date(), reloj = h.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+  const salir = `<button class="tv-salir" data-act="tvsalir" aria-label="Salir de la pantalla">Salir</button>`;
+  const salirB = salir + (S.tvOn ? '' : `<button class="tv-on" data-act="tvon" autofocus>🔊 Presiona OK para activar el sonido</button>`);
+  const top = `<div class="tv-top"><div class="tv-marca">${LOGO_TAZA}<b>${esc(D.name)}</b></div><div class="tv-reloj" id="tv-reloj">${reloj}</div></div>`;
+  if (TVF && Date.now() < TVF.hasta) return `<div class="tv tv-flash"><div class="tv-flash-c"><div class="tv-flash-t">🔔 ${esc(TVF.tit)}</div><div class="tv-flash-n">${esc(TVF.big)}</div><div class="tv-flash-s">${esc(TVF.sub)}</div></div>${salir}</div>`;
+  TVF = null;
+  const nada = !dat.meson.length && !dat.sala.length && !dat.prep.length;
+  if (nada) {
+    const fotos = D.menu.filter(i => i.on && i.f);
+    const it = fotos.length ? fotos[TVSL % fotos.length] : null;
+    return `<div class="tv">${top}<div class="tv-idle">${it ? `<img class="tv-foto" src="${esc(it.f)}" alt=""><div class="tv-foto-t"><b>${esc(it.n)}</b><span>${money(it.p)}</span></div>`
+      : `<div class="tv-idle-c">${LOGO_TAZA}<h1>${esc(D.name)}</h1></div>`}</div><div class="tv-pie">Cuando tu pedido esté listo, aparecerá aquí ✨</div>${salirB}</div>`;
+  }
+  const tarjM = g => { const t = tvMeson(g); return `<div class="tv-card ok"><div class="tv-n">${esc(t.big)}</div><div class="tv-s">${esc(t.sub)}</div></div>`; };
+  const tarjS = g => { const gz = (g.cs.find(c => c.garzon) || {}).garzon || ''; return `<div class="tv-card sala"><div class="tv-n">${esc(tvMesaNom(g.mesa))}</div><div class="tv-s">${gz ? '🙋 ' + esc(gz) : 'Garzón disponible'}</div><div class="tv-it">${esc(g.cs.flatMap(c => c.items).map(i => i.q + '× ' + i.n).join(', '))}</div></div>`; };
+  const prep = g => { const t = tvMeson(g); return `<div class="tv-chip">⏳ ${esc(t.big)}${g.mesa >= 1000 && t.sub ? ' · ' + esc(t.sub) : ''}</div>`; };
+  return `<div class="tv">${top}<div class="tv-cols">
+    <section class="tv-col"><h2>🛍️ Retira tu pedido</h2>${dat.meson.length ? `<div class="tv-lista">${dat.meson.map(tarjM).join('')}</div>` : '<p class="tv-vacio">Nada listo por ahora</p>'}
+      ${dat.prep.length ? `<h3>Preparando</h3><div class="tv-chips">${dat.prep.slice(0, 10).map(prep).join('')}</div>` : ''}</section>
+    <section class="tv-col"><h2>🍽️ Para servir</h2>${dat.sala.length ? `<div class="tv-lista">${dat.sala.map(tarjS).join('')}</div>` : '<p class="tv-vacio">Sin platos esperando</p>'}</section>
+  </div>${salirB}</div>`;
+}
+/* Reloj, fotos y respaldo: cada 8 s cambia la foto, cada 30 s recarga los pedidos por si se cortó la conexión en vivo */
+function tvTicker() {
+  clearInterval(TVT);
+  TVT = setInterval(async () => {
+    if (!esTV() || !D) { clearInterval(TVT); TVT = null; return; }
+    const r = document.getElementById('tv-reloj'); if (r) r.textContent = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+    const s = Math.floor(Date.now() / 1000);
+    if (s % 30 === 0 && S.user && !document.hidden && s !== TVPOLL) { TVPOLL = s; try { await cargar(new Set(['com', 'ped', 'menu'])); } catch (e) {} render(); return; }
+    if (s % 8 === 0 || (TVF && Date.now() >= TVF.hasta)) { if (s % 8 === 0) TVSL++; render(); }
+  }, 1000);
+}
+
 async function llamarAdmin(body) {
   const { data } = await sb.auth.getSession();
   const r = await fetch(SB_URL + '/functions/v1/admin-resto', { method: 'POST',
@@ -369,6 +452,7 @@ async function cargar(parcial) {
   D.anulaciones = D.anuOk ? (anu.data || []) : [];
   D.sesiones = [];
   if (D.turno) { const ss = await sb.from('resto_sesiones').select('*').eq('turno_id', D.turno.id).order('entrada'); D.sesiones = ss.data || []; await ensureSes(); }
+  if (esTV()) return; /* la tele de pedidos tiene su propio aviso grande, sin los avisos del personal */
   if (prev) avisar(prev);
   avisarExtra();
   avisarAnu();
@@ -377,7 +461,7 @@ async function cargar(parcial) {
 }
 /* ---------- Registro de quién está en caja ---------- */
 async function ensureSes() {
-  if (!rolesOn() || !D.turno || !S.rol || S.rol === 'cocina') return;
+  if (!rolesOn() || !D.turno || !S.rol || S.rol === 'cocina' || S.rol === 'pantalla') return;
   if (S.ses && S.ses.turno === D.turno.id) return;
   const ya = D.sesiones.find(x => x.usuario === S.quien && !x.salida);
   if (ya) { S.ses = { id: ya.id, turno: D.turno.id }; return; }
@@ -1697,6 +1781,9 @@ function cartaHTML() {
     <p class="mut" style="margin:4px 0 6px">${l.adminPin ? 'Cada cocinera entra con su PIN en el dispositivo de la cocina. Ese dispositivo se queda en Cocina y suena con cada comanda nueva. Si no hay cocineras, entra el botón "Cocina" sin PIN.' : 'Primero crea el PIN de la administradora (más abajo): las cocineras entran con su PIN cuando el local tiene accesos por usuario.'}</p>
     ${(l.cocineras || []).map(c => `<div class="row ${c.on ? '' : 'off'}"><div>${esc(c.n)}<div class="mut">${c.pin ? 'con PIN' : 'sin PIN'}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${l.adminPin ? `<input id="cp-${c.id}" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="width:90px"><button class="btn-line" data-act="setcpin" data-id="${c.id}">Guardar PIN</button>` : ''}<button class="btn-line" data-act="ctoggle" data-id="${c.id}">${c.on ? 'Activa' : 'Inactiva'}</button><button class="btn-bad" data-act="cdel" data-id="${c.id}">Quitar</button></div></div>`).join('') || '<p class="mut" style="margin:6px 0">Aún no hay cocineras.</p>'}
     <div style="display:flex;gap:8px;margin-top:8px"><input id="cn" placeholder="Nombre de la cocinera"><button class="btn" data-act="cadd">Agregar</button></div></div>
+  <div class="card" style="margin-top:12px;display:grid;gap:6px"><b>📺 Pantalla de pedidos listos</b>
+    <p class="mut" style="margin:0">Muestra en la tele del local los pedidos que cocina marca listos, con sonido: lo que el cliente retira en el mesón y las mesas que el garzón debe servir. Sin pedidos, pasa las fotos de la carta.</p>
+    <p class="mut" style="margin:0">En la tele (Android TV) abre el navegador en <b>resto.protechdigital.cl/?pantalla</b>, entra con el correo del local y presiona OK para activar el sonido. Queda fija aunque se apague la tele. Para la venta mostrador, escribe el nombre del cliente en la nota y saldrá en la pantalla.</p></div>
   <div class="card" style="margin-top:12px;display:grid;gap:8px"><b>Pedido por QR</b>
     <p class="mut">${l.qr ? (l.qrc ? 'Activado con confirmación: el cliente escanea el QR de su mesa, elige y el pedido espera en Mesas hasta que la caja lo confirme; recién ahí llega a cocina (y a cafetería). El cliente ve en su celular cómo va y puede llamar al garzón o pedir la cuenta.' : 'Activado: el cliente escanea el QR de su mesa, elige y el pedido llega solo a cocina (y a cafetería), con aviso sonoro. Sin cuenta ni descarga.') : 'Apagado. Al activarlo, cada mesa tendrá un QR para que el cliente pida desde su celular.'}</p>
     <button class="${l.qr ? 'btn-bad' : 'btn-ok'}" data-act="qrtoggle">${l.qr ? 'Desactivar pedido por QR' : 'Activar pedido por QR'}</button>
@@ -1755,6 +1842,8 @@ function render() {
 function renderInner(app) {
   if (S.setpass || !S.user) { app.innerHTML = loginHTML(); return; }
   if (!D) { app.innerHTML = S.admin ? adminShell() : loginHTML(); return; }
+  if (!S.rol && !S.tvNo && (TV_URL || tvGuardado())) entrarTV();
+  if (esTV()) { app.innerHTML = tvHTML(); return; }
   restaurarRol();
   if (rolesOn() && !S.rol) { app.innerHTML = quienHTML(); return; }
   if (!S.admin || S.view !== 'admin') { if (!misTabs().includes(S.view)) S.view = misTabs()[0]; }
@@ -2094,11 +2183,14 @@ document.addEventListener('click', async e => {
     }
     if (a === 'qsel') {
       S.pinErr = '';
+      if (d.k === 'tv') { entrarTV(); render(); return; }
       if (d.k === 'cocina') { entrar('cocina', 'Cocina'); render(); return; }
       if (d.k.startsWith('c:')) { const c = D.cocineras.find(x => x.n === d.k.slice(2) && x.on); if (c && !c.pin) { entrar('cocina', c.n); render(); return; } }
       if (d.k.startsWith('g:')) { const g = D.garzones.find(x => x.n === d.k.slice(2)); if (g && !g.pin) { const r = await loginRol('garzon', g.id, ''); if (r.legacy) SIN_PASES = true; entrar('garzon', g.n, r.ok ? r.token : ''); render(); return; } }
       S.qk = d.k; render(); return;
     }
+    if (a === 'tvon') { S.tvOn = true; ctx(); try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen(); } catch (x) {} pantalla(); tvSonar(); render(); return; }
+    if (a === 'tvsalir') { if (!pideOk('¿Salir de la pantalla de pedidos? La tele dejará de mostrar los pedidos listos.')) return; salirTV(); S.tvNo = true; render(); return; }
     if (a === 'qback') { S.qk = null; S.pinErr = ''; render(); return; }
     if (a === 'qok') {
       const pin = ($('#qpin') || {}).value || '', k = S.qk; if (!k) return;

@@ -122,3 +122,34 @@ table{border-collapse:collapse}
 @media print{.bnav,.bsheet{display:none!important}}
 /* Robi con IA: pregunta, propuestas pendientes de autorización */
 .vig-i .vig-btns .btn-line{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
+
+/* ---------- Pantalla del local (tele de pedidos listos) ---------- */
+.tv{position:fixed;inset:0;background:#1c110a;color:#fff;display:flex;flex-direction:column;overflow:hidden;font-size:clamp(16px,1.6vw,30px)}
+.tv-top{display:flex;justify-content:space-between;align-items:center;padding:.6em 1.2em;background:#2b1b10;border-bottom:4px solid var(--gold)}
+.tv-marca{display:flex;align-items:center;gap:.6em;font-size:1.4em}.tv-marca svg{width:1.6em;height:1.6em}
+.tv-reloj{font-size:1.8em;font-weight:800;color:var(--gold-l)}
+.tv-cols{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1.2em;padding:1.2em;min-height:0}
+.tv-col{background:#2a1a0f;border-radius:1em;padding:1em;overflow:hidden;display:flex;flex-direction:column;gap:.7em}
+.tv-col h2{font-size:1.7em;color:var(--gold-l)}.tv-col h3{font-size:1.1em;color:#cdb79a;margin-top:.4em;text-transform:uppercase;letter-spacing:.08em}
+.tv-lista{display:grid;gap:.7em}
+.tv-card{border-radius:.8em;padding:.7em 1em;animation:tvEntra .6s ease}
+.tv-card.ok{background:#15803d}.tv-card.sala{background:#7a4b26;border:2px solid var(--gold)}
+.tv-n{font-size:2.3em;font-weight:900;line-height:1.1}.tv-s{font-size:1.2em;font-weight:700;opacity:.95;margin-top:.15em}.tv-it{font-size:.9em;opacity:.8;margin-top:.3em}
+.tv-chips{display:flex;flex-wrap:wrap;gap:.5em}.tv-chip{background:#3d2717;border-radius:2em;padding:.35em .9em;font-size:1.1em;font-weight:700}
+.tv-vacio{color:#a8927a;font-size:1.2em}
+.tv-idle{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0}
+.tv-foto{width:100%;height:100%;object-fit:cover;animation:tvFade 1s ease}
+.tv-foto-t{position:absolute;left:1.2em;bottom:1.2em;background:rgba(28,17,10,.82);border-left:6px solid var(--gold);padding:.6em 1.2em;border-radius:.6em;display:grid}
+.tv-foto-t b{font-size:2em}.tv-foto-t span{font-size:1.6em;color:var(--gold-l);font-weight:800}
+.tv-idle-c{text-align:center}.tv-idle-c svg{width:6em;height:6em}.tv-idle-c h1{font-size:3em;margin-top:.3em}
+.tv-pie{text-align:center;padding:.6em;font-size:1.4em;background:#2b1b10;color:var(--gold-l)}
+.tv-flash{background:#15803d;align-items:center;justify-content:center;animation:tvPulso 1s ease 3}
+.tv-flash-c{text-align:center;padding:1em}.tv-flash-t{font-size:2.4em;font-weight:800}.tv-flash-n{font-size:6em;font-weight:900;line-height:1.05;margin:.2em 0}.tv-flash-s{font-size:2em;font-weight:700}
+.tv-salir{position:fixed;top:.5em;right:50%;transform:translateX(50%);background:transparent;color:#ffffff30;border:1px solid #ffffff20;font-size:.7em;padding:.3em .8em}
+.tv-salir:focus{color:#fff;border-color:#fff}
+.tv-on{position:fixed;bottom:1.2em;left:50%;transform:translateX(-50%);background:var(--gold);color:#2b1b10;font-size:1.3em;font-weight:800;padding:.6em 1.4em;border-radius:2em;box-shadow:0 6px 24px #0008}
+.tv-on:focus{outline:4px solid #fff}
+@keyframes tvEntra{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+@keyframes tvFade{from{opacity:0}to{opacity:1}}
+@keyframes tvPulso{50%{background:#22a355}}
+.quien-av.tv{background:#2b1b10;color:var(--gold-l)}

@@ -43,7 +43,7 @@
 
   /* ---------- quién lo ve ---------- */
   const visible = () => {
-    try { return !!(S.user && D && puedeCobrarMesa() && S.view !== 'cocina' && S.view !== 'cafe' && S.view !== 'admin'); } catch (e) { return false; }
+    try { return !!(S.user && D && S.rol !== 'pantalla' && puedeCobrarMesa() && S.view !== 'cocina' && S.view !== 'cafe' && S.view !== 'admin'); } catch (e) { return false; }
   };
   setInterval(() => { const v = visible(); btn.classList.toggle('on', v); if (!v && V.estado !== 'libre') cerrar(); }, 800);
 
