@@ -348,6 +348,7 @@ function ytParse(u) {
     if (!v) { const m = x.pathname.match(/\/(?:live|shorts|embed)\/([\w-]{6,})/); if (m) v = m[1]; }
   } catch (e) { return null; }
   v = /^[\w-]{6,20}$/.test(v) ? v : ''; l = /^[\w-]{10,64}$/.test(l) ? l : '';
+  if (/^RD/.test(l)) l = ''; /* "Mix"/radio automático de YouTube: trae canciones de sellos que bloquean la reproducción fuera de YouTube; se usa solo el video */
   return v || l ? { v, l } : null;
 }
 /* Reproductor de YouTube (API oficial). Queda chico en una esquina: YouTube no permite reproducir escondido.
@@ -355,7 +356,9 @@ function ytParse(u) {
    el navegador de la TV box solo deja sonar un reproductor nuevo si alguien apretó un botón, así que uno recreado quedaba bloqueado.
    Si igual queda sin sonar, aparece "Presiona OK para la música" (recrearlo dentro del OK sí está permitido).
    Si el video no se deja poner fuera de YouTube, se salta (en listas) o vuelve el piano con un aviso. */
-const TVY = { p: null, key: '', listo: false, yt: null, t: null, malo: '', pide: false };
+const TVY = { p: null, key: '', listo: false, yt: null, t: null, malo: '', pide: false, errs: 0 };
+/* el navegador de la TV box arranca YouTube en silencio ("Activar sonido"): se le quita el silencio cada vez que se le da play */
+function tvYTSuena(p) { try { p.unMute(); p.setVolume(60); } catch (e) {} }
 function tvYTVigila() {
   clearTimeout(TVY.t);
   TVY.t = setTimeout(() => { if (!TVY.p || !TVY.listo) return; let st = -1; try { st = TVY.p.getPlayerState(); } catch (e) {}
@@ -365,12 +368,14 @@ function tvYTCargar() {
   const p = TVY.p, yt = TVY.yt; if (!p || !TVY.listo || !yt) return;
   try { if (yt.l) { p.loadPlaylist({ list: yt.l, listType: 'playlist', index: 0 }); setTimeout(() => { try { p.setLoop(true); p.setShuffle(true); } catch (e) {} }, 1500); }
     else p.loadVideoById(yt.v);
-    p.setVolume(60); p.playVideo(); } catch (e) {}
+    tvYTSuena(p); p.playVideo(); } catch (e) {}
   tvYTVigila();
 }
 function tvYTError(e) {
   const c = e && e.data; if (![2, 5, 100, 101, 150].includes(c)) return;
-  if (TVY.yt && TVY.yt.l) { try { TVY.p.nextVideo(); } catch (x) {} return; } /* en una lista se salta ese video */
+  /* en una lista se salta ese video; si fallan 3 seguidos, la lista no sirve y vuelve el piano */
+  if (TVY.yt && TVY.yt.l && ++TVY.errs < 3) { try { TVY.p.nextVideo(); } catch (x) {} return; }
+  TVY.errs = 0;
   TVY.malo = TVY.key; tvYTOff(); TVY.pide = false;
   toast(c === 101 || c === 150 ? 'Ese video de YouTube no deja reproducirse fuera de YouTube. Elijan otro link; mientras, suena el piano.' : 'Ese video de YouTube no está disponible. Elijan otro link; mientras, suena el piano.', 'tk-c');
   tvMusica(); render();
@@ -395,9 +400,10 @@ function tvYT(forzar) {
     TVY.listo = false;
     TVY.p = new YT.Player('tv-yt-p', { width: 240, height: 135, videoId: y.v || undefined, playerVars: pv,
       events: {
-        onReady: e => { TVY.listo = true; try { e.target.setVolume(60); if (y.l) { e.target.setLoop(true); e.target.setShuffle(true); } e.target.playVideo(); } catch (x) {}
+        onReady: e => { TVY.listo = true; try { tvYTSuena(e.target); if (y.l) { e.target.setLoop(true); e.target.setShuffle(true); } e.target.playVideo(); } catch (x) {}
           if (TVY.yt !== y) tvYTCargar(); else tvYTVigila(); },
         onStateChange: e => {
+          if (e.data === 1) { TVY.errs = 0; try { if (e.target.isMuted()) tvYTSuena(e.target); } catch (x) {} }
           if (e.data === 1 && TVY.pide) { TVY.pide = false; render(); }
           if (e.data === 0 && TVY.yt && !TVY.yt.l) { try { e.target.seekTo(0); e.target.playVideo(); } catch (x) {} } /* un solo video: vuelve a empezar */
         },
@@ -466,7 +472,7 @@ function tvMusica() {
 }
 function tvMusicaOff() { tvYTOff(); clearInterval(TVM.t); TVM.t = null; if (TVM.g && AC) { try { TVM.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 1); } catch (e) {} } TVM.g = null; }
 /* mientras suena la campana de pedido listo, la música baja y luego vuelve */
-function tvMusicaBaja() { if (TVY.p && TVY.p.setVolume) { try { TVY.p.setVolume(12); setTimeout(() => { try { TVY.p && TVY.p.setVolume(60); } catch (e) {} }, 7500); } catch (e) {} } if (!TVM.g || !AC) return; const t = AC.currentTime; try { TVM.g.gain.cancelScheduledValues(t); TVM.g.gain.setValueAtTime(TVM.g.gain.value || 0.16, t); TVM.g.gain.exponentialRampToValueAtTime(0.02, t + 0.3); TVM.g.gain.setValueAtTime(0.02, t + 6); TVM.g.gain.exponentialRampToValueAtTime(0.16, t + 9); } catch (e) {} }
+function tvMusicaBaja() { if (TVY.p && TVY.p.setVolume) { try { TVY.p.setVolume(12); setTimeout(() => { if (TVY.p) tvYTSuena(TVY.p); }, 7500); } catch (e) {} } if (!TVM.g || !AC) return; const t = AC.currentTime; try { TVM.g.gain.cancelScheduledValues(t); TVM.g.gain.setValueAtTime(TVM.g.gain.value || 0.16, t); TVM.g.gain.exponentialRampToValueAtTime(0.02, t + 0.3); TVM.g.gain.setValueAtTime(0.02, t + 6); TVM.g.gain.exponentialRampToValueAtTime(0.16, t + 9); } catch (e) {} }
 const tvMesaNom = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
 /* Anuncios: cada pedido que entra a cocina y cada pedido listo se anuncia uno por uno (en fila, ninguno se salta),
    con sonido y voz en español ("Mesa 7, su pedido está listo"). Listo = aviso a pantalla completa; preparando = cinta abajo. */
