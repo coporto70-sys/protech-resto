@@ -309,7 +309,7 @@ function entrarTV() {
   try { localStorage.setItem('pr-tv', JSON.stringify({ lid: D.id })); localStorage.removeItem('pr-rol'); localStorage.removeItem('pr-cocina'); } catch (e) {}
   TVPREV = null; pantalla(); tvTicker();
 }
-function salirTV() { try { localStorage.removeItem('pr-tv'); } catch (e) {} clearInterval(TVT); TVT = null; TVF = null; S.tvOn = false; S.rol = null; S.quien = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+function salirTV() { tvMusicaOff(); try { localStorage.removeItem('pr-tv'); } catch (e) {} clearInterval(TVT); TVT = null; TVF = null; S.tvOn = false; S.rol = null; S.quien = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
 const esTV = () => S.rol === 'pantalla';
 function tvSonar() { for (let k = 0; k < 2; k++) { const b = k * 1.6; tono(1047, b, 0.5, 'sine', 0.9); tono(784, b + 0.45, 0.5, 'sine', 0.9); tono(1319, b + 0.9, 0.7, 'sine', 0.9); } }
 /* Qué se muestra: comandas de cocina (la cafetería sale directo de la mesa y no pasa por aquí) */
@@ -330,6 +330,39 @@ function tvMeson(g) {
   const its = c.items.map(i => (i.q > 1 ? i.q + '× ' : '') + i.n).join(', ');
   return nota && nota.length <= 24 ? { big: nota, sub: its } : { big: its.length > 34 ? its.slice(0, 32) + '…' : its, sub: nota || 'Mostrador' };
 }
+/* Logo del local en la pantalla de espera (en vez de las fotos de la carta) */
+const TV_LOGO = { 'acc13591-e235-400d-8f1b-3b5f4eea9944': 'logos/superpastel.png' };
+/* Música de fondo: piano suave de cafetería generado en el propio navegador (sin canciones con derechos de autor).
+   Suena despacio, baja cuando aparece un pedido listo y se apaga o prende con el botón ♪. */
+const TVM = { on: (() => { try { return localStorage.getItem('pr-tv-mus') !== 'no'; } catch (e) { return true; } })(), g: null, t: null, paso: 0 };
+function tvMusica() {
+  const c = ctx(); if (!c || TVM.t) return;
+  const g = c.createGain(); g.gain.value = 0.0001;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+  const dl = c.createDelay(); dl.delayTime.value = 0.33; const fb = c.createGain(); fb.gain.value = 0.28;
+  lp.connect(g); lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(g); g.connect(c.destination);
+  TVM.g = g; TVM.in = lp; g.gain.exponentialRampToValueAtTime(0.16, c.currentTime + 3);
+  /* acordes de jazz suave (Maj7, m7, 9) a 72 pulsos por minuto */
+  const H = n => 440 * Math.pow(2, (n - 69) / 12);
+  const ACO = [[50, 62, 65, 69, 72], [55, 59, 62, 65, 69], [48, 60, 64, 67, 71], [57, 60, 64, 67, 72], [53, 60, 64, 69, 72], [52, 59, 62, 67, 71], [50, 60, 65, 69, 72], [55, 59, 65, 69, 74]];
+  const ESC = [72, 74, 76, 79, 81, 84, 86];
+  const nota = (f, t0, dur, vol) => { const o = c.createOscillator(), o2 = c.createOscillator(), e = c.createGain(); o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f * 2.001;
+    const e2 = c.createGain(); e2.gain.value = 0.18; o2.connect(e2); e2.connect(e); o.connect(e); e.connect(TVM.in);
+    e.gain.setValueAtTime(0.0001, t0); e.gain.exponentialRampToValueAtTime(vol, t0 + 0.03); e.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.1); o2.stop(t0 + dur + 0.1); };
+  const compas = 60 / 72 * 4;
+  const toca = () => {
+    if (!TVM.on || !esTV()) return;
+    const t0 = c.currentTime + 0.1, a = ACO[TVM.paso % ACO.length]; TVM.paso++;
+    nota(H(a[0] - 12), t0, compas * 0.95, 0.22);
+    a.slice(1).forEach((n, i) => nota(H(n), t0 + i * 0.045, compas * 0.9, 0.07));
+    for (let k = 0; k < 4; k++) if (Math.random() < 0.55) nota(H(ESC[Math.floor(Math.random() * ESC.length)]), t0 + compas * (0.25 + k * 0.19 + Math.random() * 0.05), 1.1, 0.05);
+  };
+  toca(); TVM.t = setInterval(toca, compas * 1000);
+}
+function tvMusicaOff() { clearInterval(TVM.t); TVM.t = null; if (TVM.g && AC) { try { TVM.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 1); } catch (e) {} } TVM.g = null; }
+/* mientras suena la campana de pedido listo, la música baja y luego vuelve */
+function tvMusicaBaja() { if (!TVM.g || !AC) return; const t = AC.currentTime; try { TVM.g.gain.cancelScheduledValues(t); TVM.g.gain.setValueAtTime(TVM.g.gain.value || 0.16, t); TVM.g.gain.exponentialRampToValueAtTime(0.02, t + 0.3); TVM.g.gain.setValueAtTime(0.02, t + 6); TVM.g.gain.exponentialRampToValueAtTime(0.16, t + 9); } catch (e) {} }
 const tvMesaNom = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
 function tvCheck(dat) {
   const nuevos = [...dat.ids].filter(id => TVPREV && !TVPREV.has(id));
@@ -338,18 +371,20 @@ function tvCheck(dat) {
   const g = [...dat.meson, ...dat.sala].find(x => x.cs.some(c => nuevos.includes(c.id)));
   if (g) { const m = g.mesa === 0 || g.mesa >= 1000; const t = m ? tvMeson(g) : null;
     TVF = { hasta: Date.now() + 7000, tit: m ? '¡Tu pedido está listo!' : 'Listo para servir', big: m ? t.big : tvMesaNom(g.mesa), sub: m ? 'Retíralo en el mesón' + (t.sub && g.mesa >= 1000 ? ' · ' + t.sub : '') : (g.cs.find(c => c.garzon) || {}).garzon ? 'Garzón: ' + g.cs.find(c => c.garzon).garzon : 'Garzón disponible, por favor' }; }
-  if (S.tvOn) tvSonar();
+  if (S.tvOn) { tvMusicaBaja(); tvSonar(); }
 }
 function tvHTML() {
   const dat = tvDatos(); tvCheck(dat);
   const h = new Date(), reloj = h.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
   const salir = `<button class="tv-salir" data-act="tvsalir" aria-label="Salir de la pantalla">Salir</button>`;
-  const salirB = salir + (S.tvOn ? '' : `<button class="tv-on" data-act="tvon" autofocus>🔊 Presiona OK para activar el sonido</button>`);
+  const salirB = salir + (S.tvOn ? `<button class="tv-mus" data-act="tvmus" aria-label="Música de fondo">♪ Música: ${TVM.on ? 'sí' : 'no'}</button>` : '') + (S.tvOn ? '' : `<button class="tv-on" data-act="tvon" autofocus>🔊 Presiona OK para activar el sonido</button>`);
   const top = `<div class="tv-top"><div class="tv-marca">${LOGO_TAZA}<b>${esc(D.name)}</b></div><div class="tv-reloj" id="tv-reloj">${reloj}</div></div>`;
   if (TVF && Date.now() < TVF.hasta) return `<div class="tv tv-flash"><div class="tv-flash-c"><div class="tv-flash-t">🔔 ${esc(TVF.tit)}</div><div class="tv-flash-n">${esc(TVF.big)}</div><div class="tv-flash-s">${esc(TVF.sub)}</div></div>${salir}</div>`;
   TVF = null;
   const nada = !dat.meson.length && !dat.sala.length && !dat.prep.length;
   if (nada) {
+    const logo = TV_LOGO[D.id];
+    if (logo) return `<div class="tv tv-logo">${top}<div class="tv-idle"><img class="tv-marca-img" src="${logo}" alt="${esc(D.name)}"></div><div class="tv-pie">Cuando tu pedido esté listo, aparecerá aquí ✨</div>${salirB}</div>`;
     const fotos = D.menu.filter(i => i.on && i.f);
     const it = fotos.length ? fotos[TVSL % fotos.length] : null;
     return `<div class="tv">${top}<div class="tv-idle">${it ? `<img class="tv-foto" src="${esc(it.f)}" alt=""><div class="tv-foto-t"><b>${esc(it.n)}</b><span>${money(it.p)}</span></div>`
@@ -2189,7 +2224,8 @@ document.addEventListener('click', async e => {
       if (d.k.startsWith('g:')) { const g = D.garzones.find(x => x.n === d.k.slice(2)); if (g && !g.pin) { const r = await loginRol('garzon', g.id, ''); if (r.legacy) SIN_PASES = true; entrar('garzon', g.n, r.ok ? r.token : ''); render(); return; } }
       S.qk = d.k; render(); return;
     }
-    if (a === 'tvon') { S.tvOn = true; ctx(); try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen(); } catch (x) {} pantalla(); tvSonar(); render(); return; }
+    if (a === 'tvmus') { TVM.on = !TVM.on; try { localStorage.setItem('pr-tv-mus', TVM.on ? 'si' : 'no'); } catch (x) {} if (TVM.on) tvMusica(); else tvMusicaOff(); render(); return; }
+    if (a === 'tvon') { S.tvOn = true; ctx(); if (TVM.on) setTimeout(tvMusica, 2500); try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen(); } catch (x) {} pantalla(); tvSonar(); render(); return; }
     if (a === 'tvsalir') { if (!pideOk('¿Salir de la pantalla de pedidos? La tele dejará de mostrar los pedidos listos.')) return; salirTV(); S.tvNo = true; render(); return; }
     if (a === 'qback') { S.qk = null; S.pinErr = ''; render(); return; }
     if (a === 'qok') {

@@ -153,3 +153,8 @@ table{border-collapse:collapse}
 @keyframes tvFade{from{opacity:0}to{opacity:1}}
 @keyframes tvPulso{50%{background:#22a355}}
 .quien-av.tv{background:#2b1b10;color:var(--gold-l)}
+.tv-logo .tv-idle{background:radial-gradient(circle at 50% 45%,#fffaf2 0,#f6ecdc 70%)}
+.tv-marca-img{max-width:70%;max-height:80%;object-fit:contain;animation:tvRespira 8s ease-in-out infinite}
+.tv-mus{position:fixed;bottom:.6em;right:.8em;background:#2b1b10cc;color:var(--gold-l);border:1px solid #c9a24a55;font-size:.8em;padding:.35em .9em;border-radius:2em}
+.tv-mus:focus{outline:3px solid #fff}
+@keyframes tvRespira{50%{transform:scale(1.03)}}
