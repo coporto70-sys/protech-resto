@@ -158,3 +158,5 @@ table{border-collapse:collapse}
 .tv-mus{position:fixed;bottom:.6em;right:.8em;background:#2b1b10cc;color:var(--gold-l);border:1px solid #c9a24a55;font-size:.8em;padding:.35em .9em;border-radius:2em}
 .tv-mus:focus{outline:3px solid #fff}
 @keyframes tvRespira{50%{transform:scale(1.03)}}
+#tv-yt{position:fixed;left:.8em;bottom:.6em;width:240px;height:135px;border-radius:8px;overflow:hidden;z-index:50;opacity:.85;box-shadow:0 4px 16px #0008}
+#tv-yt iframe{width:100%;height:100%;border:0}

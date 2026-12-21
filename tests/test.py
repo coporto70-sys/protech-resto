@@ -1379,4 +1379,23 @@ def TV3(pg):
     check('TV3: entra a la pantalla sin PIN', 'Retira tu pedido' in pg.inner_text('#app') or 'aparecerá aquí' in pg.inner_text('#app'))
 e=run({'email':'u','role':'','db':db_roles()},TV3); print('ERR TV3',e)
 
+def TV4(pg):
+    r=pg.evaluate("""[ytParse('https://www.youtube.com/watch?v=jfKfPfyJRdk'), ytParse('youtu.be/jfKfPfyJRdk'), ytParse('https://youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG'), ytParse('https://www.youtube.com/live/jfKfPfyJRdk?si=1'), ytParse('https://evil.com/watch?v=jfKfPfyJRdk'), ytParse('hola')]""")
+    check('TV4: entiende links de video, youtu.be, lista y live', r[0]['v']=='jfKfPfyJRdk' and r[1]['v']=='jfKfPfyJRdk' and r[2]['l'].startswith('PLx0') and r[3]['v']=='jfKfPfyJRdk')
+    check('TV4: rechaza links que no son de YouTube', r[4] is None and r[5] is None)
+    pg.click('[data-act="tab"][data-v="carta"]'); pg.wait_for_timeout(300)
+    pg.fill('#tvmus-url','https://www.youtube.com/watch?v=jfKfPfyJRdk'); pg.click('[data-act="tvmusguardar"]'); pg.wait_for_timeout(400)
+    loc=pg.evaluate("window.__DB.resto_locales[0]")
+    check('TV4: la administradora guarda el link de YouTube', loc.get('tv_musica')=='https://www.youtube.com/watch?v=jfKfPfyJRdk')
+    pg.fill('#tvmus-url','https://otro.com/x'); pg.click('[data-act="tvmusguardar"]'); pg.wait_for_timeout(300)
+    check('TV4: un link que no es de YouTube no se guarda', pg.evaluate("window.__DB.resto_locales[0].tv_musica")=='https://www.youtube.com/watch?v=jfKfPfyJRdk')
+e=run({'email':'dueno@sp.cl','role':'','db':base_db()},TV4); print('ERR TV4',e)
+def TV5(pg):
+    pg.click('[data-act="tvon"]'); pg.wait_for_timeout(3200)
+    check('TV5: con link de YouTube aparece el mini reproductor y no el piano', pg.locator('#tv-yt').count()==1 and not pg.evaluate("!!TVM.t"))
+    pg.click('[data-act="tvmus"]'); pg.wait_for_timeout(300)
+    check('TV5: el botón ♪ apaga la música de YouTube', pg.locator('#tv-yt').count()==0)
+db5=tv_db(); db5['resto_locales'][0]['tv_musica']='https://www.youtube.com/watch?v=jfKfPfyJRdk'
+e=run({'email':'dueno@sp.cl','role':'','db':db5},TV5,LS_TV); print('ERR TV5',[x for x in e if 'youtube' not in x.lower() and 'ERR_' not in x])
+
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

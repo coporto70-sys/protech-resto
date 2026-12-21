@@ -330,12 +330,47 @@ function tvMeson(g) {
   const its = c.items.map(i => (i.q > 1 ? i.q + '× ' : '') + i.n).join(', ');
   return nota && nota.length <= 24 ? { big: nota, sub: its } : { big: its.length > 34 ? its.slice(0, 32) + '…' : its, sub: nota || 'Mostrador' };
 }
+/* Link de YouTube del local → id de video y/o de lista (acepta watch?v=, youtu.be/, /live/, /shorts/, /embed/ y ?list=) */
+function ytParse(u) {
+  u = String(u || '').trim(); if (!u) return null;
+  let v = '', l = '';
+  try { const x = new URL(/^https?:/i.test(u) ? u : 'https://' + u); if (!/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(x.hostname)) return null;
+    l = x.searchParams.get('list') || ''; v = x.searchParams.get('v') || '';
+    if (!v && /youtu\.be$/i.test(x.hostname)) v = x.pathname.slice(1).split('/')[0];
+    if (!v) { const m = x.pathname.match(/\/(?:live|shorts|embed)\/([\w-]{6,})/); if (m) v = m[1]; }
+  } catch (e) { return null; }
+  v = /^[\w-]{6,20}$/.test(v) ? v : ''; l = /^[\w-]{10,64}$/.test(l) ? l : '';
+  return v || l ? { v, l } : null;
+}
+/* Reproductor de YouTube (API oficial). Queda chico en una esquina: YouTube no permite reproducir escondido. */
+const TVY = { p: null, key: '', listo: false };
+function tvYT() {
+  const yt = ytParse(D && D.tvMusica); const key = yt ? yt.v + '|' + yt.l : '';
+  if (!yt || !TVM.on || !S.tvOn || !esTV()) { tvYTOff(); return false; }
+  let cont = document.getElementById('tv-yt');
+  if (!cont) { cont = document.createElement('div'); cont.id = 'tv-yt'; cont.innerHTML = '<div id="tv-yt-p"></div>'; document.body.appendChild(cont); }
+  if (TVY.p && TVY.key === key) return true;
+  const crear = () => {
+    if (TVY.p) { try { TVY.p.destroy(); } catch (e) {} TVY.p = null; }
+    if (!document.getElementById('tv-yt-p')) cont.innerHTML = '<div id="tv-yt-p"></div>';
+    TVY.key = key;
+    const pv = { autoplay: 1, controls: 0, loop: 1, playsinline: 1, rel: 0, modestbranding: 1 };
+    if (yt.l) { pv.listType = 'playlist'; pv.list = yt.l; } else pv.playlist = yt.v;
+    TVY.p = new YT.Player('tv-yt-p', { width: 240, height: 135, videoId: yt.v || undefined, playerVars: pv,
+      events: { onReady: e => { try { e.target.setVolume(60); if (yt.l) e.target.setShuffle(true); e.target.playVideo(); } catch (x) {} } } });
+  };
+  if (window.YT && YT.Player) crear();
+  else { window.onYouTubeIframeAPIReady = crear; if (!document.getElementById('yt-api')) { const sc = document.createElement('script'); sc.id = 'yt-api'; sc.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(sc); } }
+  return true;
+}
+function tvYTOff() { if (TVY.p) { try { TVY.p.destroy(); } catch (e) {} TVY.p = null; } TVY.key = ''; const c = document.getElementById('tv-yt'); if (c) c.remove(); }
 /* Logo del local en la pantalla de espera (en vez de las fotos de la carta) */
 const TV_LOGO = { 'acc13591-e235-400d-8f1b-3b5f4eea9944': 'logos/superpastel.png' };
 /* Música de fondo: piano suave de cafetería generado en el propio navegador (sin canciones con derechos de autor).
    Suena despacio, baja cuando aparece un pedido listo y se apaga o prende con el botón ♪. */
 const TVM = { on: (() => { try { return localStorage.getItem('pr-tv-mus') !== 'no'; } catch (e) { return true; } })(), g: null, t: null, paso: 0 };
 function tvMusica() {
+  if (tvYT()) return; /* el local eligió su música de YouTube */
   const c = ctx(); if (!c || TVM.t) return;
   const g = c.createGain(); g.gain.value = 0.0001;
   const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
@@ -360,9 +395,9 @@ function tvMusica() {
   };
   toca(); TVM.t = setInterval(toca, compas * 1000);
 }
-function tvMusicaOff() { clearInterval(TVM.t); TVM.t = null; if (TVM.g && AC) { try { TVM.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 1); } catch (e) {} } TVM.g = null; }
+function tvMusicaOff() { tvYTOff(); clearInterval(TVM.t); TVM.t = null; if (TVM.g && AC) { try { TVM.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 1); } catch (e) {} } TVM.g = null; }
 /* mientras suena la campana de pedido listo, la música baja y luego vuelve */
-function tvMusicaBaja() { if (!TVM.g || !AC) return; const t = AC.currentTime; try { TVM.g.gain.cancelScheduledValues(t); TVM.g.gain.setValueAtTime(TVM.g.gain.value || 0.16, t); TVM.g.gain.exponentialRampToValueAtTime(0.02, t + 0.3); TVM.g.gain.setValueAtTime(0.02, t + 6); TVM.g.gain.exponentialRampToValueAtTime(0.16, t + 9); } catch (e) {} }
+function tvMusicaBaja() { if (TVY.p && TVY.p.setVolume) { try { TVY.p.setVolume(12); setTimeout(() => { try { TVY.p && TVY.p.setVolume(60); } catch (e) {} }, 7500); } catch (e) {} } if (!TVM.g || !AC) return; const t = AC.currentTime; try { TVM.g.gain.cancelScheduledValues(t); TVM.g.gain.setValueAtTime(TVM.g.gain.value || 0.16, t); TVM.g.gain.exponentialRampToValueAtTime(0.02, t + 0.3); TVM.g.gain.setValueAtTime(0.02, t + 6); TVM.g.gain.exponentialRampToValueAtTime(0.16, t + 9); } catch (e) {} }
 const tvMesaNom = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
 function tvCheck(dat) {
   const nuevos = [...dat.ids].filter(id => TVPREV && !TVPREV.has(id));
@@ -479,6 +514,8 @@ async function cargar(parcial) {
   D.qrOk = !!(qrp && !qrp.error && qra && !qra.error);
   D.qrc = D.qrOk && !!loc.data.qr_confirmar;
   D.qrsa = !!loc.data.qr_solo_avisos;
+  D.tvMusOk = 'tv_musica' in loc.data; D.tvMusica = loc.data.tv_musica || '';
+  if (esTV() && S.tvOn && TVM.on && (TVY.key || ytParse(D.tvMusica))) { if (ytParse(D.tvMusica)) { clearInterval(TVM.t); TVM.t = null; } setTimeout(tvMusica, 0); }
   D.qrPend = D.qrOk ? (qrp.data || []).map(r => ({ id: r.id, mesa: r.mesa, gz: r.garzon || '', items: r.items || [], nota: r.nota || '', t: +new Date(r.created_at) })) : [];
   D.qrAv = D.qrOk ? (qra.data || []).map(r => ({ id: r.id, mesa: r.mesa, tipo: r.tipo, gz: r.garzon || '', t: +new Date(r.created_at) })) : [];
   D.insumos.sort(porNombre); D.provs.sort(porNombre); /* inventario de producción y proveedores siempre de la A a la Z */
@@ -1818,7 +1855,10 @@ function cartaHTML() {
     <div style="display:flex;gap:8px;margin-top:8px"><input id="cn" placeholder="Nombre de la cocinera"><button class="btn" data-act="cadd">Agregar</button></div></div>
   <div class="card" style="margin-top:12px;display:grid;gap:6px"><b>📺 Pantalla de pedidos listos</b>
     <p class="mut" style="margin:0">Muestra en la tele del local los pedidos que cocina marca listos, con sonido: lo que el cliente retira en el mesón y las mesas que el garzón debe servir. Sin pedidos, pasa las fotos de la carta.</p>
-    <p class="mut" style="margin:0">En la tele (Android TV) abre el navegador en <b>resto.protechdigital.cl/?pantalla</b>, entra con el correo del local y presiona OK para activar el sonido. Queda fija aunque se apague la tele. Para la venta mostrador, escribe el nombre del cliente en la nota y saldrá en la pantalla.</p></div>
+    <p class="mut" style="margin:0">En la tele (Android TV) abre el navegador en <b>resto.protechdigital.cl/?pantalla</b>, entra con el correo del local y presiona OK para activar el sonido. Queda fija aunque se apague la tele. Para la venta mostrador, escribe el nombre del cliente en la nota y saldrá en la pantalla.</p>
+    ${esAdm() ? `<label class="mut">Música de la pantalla: link de YouTube (un video, una lista o una transmisión). Vacío = piano suave incluido.<input id="tvmus-url" data-keep placeholder="https://www.youtube.com/watch?v=… o …?list=…" value="${S.f['tvmus-url'] !== undefined ? fv('tvmus-url') : esc(l.tvMusica || '')}"></label>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ok" data-act="tvmusguardar">Guardar música</button>${l.tvMusica ? '<button class="btn-line" data-act="tvmusquitar">Volver al piano</button>' : ''}</div>
+    <p class="mut" style="margin:0">En la tele se ve un mini reproductor en una esquina (YouTube no deja reproducir escondido) y baja el volumen cuando suena la campana. Si el video tiene anuncios, también se escucharán. La música que se pone en el local es responsabilidad del local.</p>` : ''}</div>
   <div class="card" style="margin-top:12px;display:grid;gap:8px"><b>Pedido por QR</b>
     <p class="mut">${l.qr ? (l.qrc ? 'Activado con confirmación: el cliente escanea el QR de su mesa, elige y el pedido espera en Mesas hasta que la caja lo confirme; recién ahí llega a cocina (y a cafetería). El cliente ve en su celular cómo va y puede llamar al garzón o pedir la cuenta.' : 'Activado: el cliente escanea el QR de su mesa, elige y el pedido llega solo a cocina (y a cafetería), con aviso sonoro. Sin cuenta ni descarga.') : 'Apagado. Al activarlo, cada mesa tendrá un QR para que el cliente pida desde su celular.'}</p>
     <button class="${l.qr ? 'btn-bad' : 'btn-ok'}" data-act="qrtoggle">${l.qr ? 'Desactivar pedido por QR' : 'Activar pedido por QR'}</button>
@@ -2883,6 +2923,13 @@ document.addEventListener('click', async e => {
         if (esAdm() && confirm('¿Desactivar los accesos por PIN? Todos volverán a ver todo.')) { const r = await pinSet('admin', 'admin', ''); if (r.error && sinFuncion(r.error)) fallo(await sb.from('resto_locales').update({ admin_pin: null }).eq('id', D.id)); else fallo(r); }
       }
       else if (a === 'settramo' && esIng()) { const v = Math.min(4, Math.max(1, Math.round(+$('#tramo-sel').value) || 4)); if (!fallo(await sb.from('resto_locales').update({ tramo: v }).eq('id', D.id))) toast('Tramo ' + v + ' · ' + TRAMOS[v - 1].nombre, 'tk-l'); }
+      else if ((a === 'tvmusguardar' || a === 'tvmusquitar') && esAdm()) {
+        const u = a === 'tvmusquitar' ? '' : (($('#tvmus-url') || {}).value || '').trim();
+        if (u && !ytParse(u)) { toast('Ese link no es de YouTube. Copia el link del video o de la lista desde YouTube.', 'tk-c'); }
+        else { const r = await sb.from('resto_locales').update({ tv_musica: u || null }).eq('id', D.id);
+          if (r.error && /tv_musica/i.test(r.error.message || '')) toast('Falta activar la música de YouTube en la base de datos (migración 048). Avisa a Protech.', 'tk-c');
+          else if (!fallo(r)) { delete S.f['tvmus-url']; await cargar(); toast(u ? 'Música guardada: la tele la toma sola' : 'La tele vuelve al piano suave', 'tk-l'); } }
+      }
       else if (a === 'qrtoggle' && esAdm()) { fallo(await sb.from('resto_locales').update({ qr_activo: !L().qr }).eq('id', D.id)); }
       else if (a === 'qrimprimir' && esAdm()) { imprimirQR(); }
       else if (a === 'fotoquitar' && esIng()) { const i = L().menu.find(x => x.id === d.id); if (i && confirm('¿Quitar la foto de «' + i.n + '»?')) { if (!fallo(await sb.from('resto_menu').update({ foto: null }).eq('id', i.id))) { borrarFotoVieja(i.f); await cargar(); } } }
