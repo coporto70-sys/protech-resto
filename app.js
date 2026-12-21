@@ -302,15 +302,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) pant
 const TV_URL = /[?&#]pantalla\b/i.test(location.search + location.hash);
 const TV_MIN = 15;                 /* un pedido listo se deja de mostrar a los 15 min aunque nadie marque "Entregado" */
 const TVV = new Map();             /* id de comanda → momento en que esta pantalla la vio lista */
-let TVPP = null, TVB = null; const TVPV = new Set();
-let TVPREV = null, TVF = null, TVSL = 0, TVT = null, TVPOLL = 0;
+let TVPP = null; const TVPV = new Set();
+let TVPREV = null, TVSL = 0, TVT = null, TVPOLL = 0;
 const tvGuardado = () => { try { const r = JSON.parse(localStorage.getItem('pr-tv') || 'null'); return !!(r && D && r.lid === D.id); } catch (e) { return false; } };
 function entrarTV() {
   RTOK = ''; S.rol = 'pantalla'; S.quien = 'Pantalla'; S.qk = null; S.pinErr = ''; S.mesa = null; S.garzon = '';
   try { localStorage.setItem('pr-tv', JSON.stringify({ lid: D.id })); localStorage.removeItem('pr-rol'); localStorage.removeItem('pr-cocina'); } catch (e) {}
   TVPREV = null; TVPP = null; pantalla(); tvTicker();
 }
-function salirTV() { tvMusicaOff(); try { localStorage.removeItem('pr-tv'); } catch (e) {} clearInterval(TVT); TVT = null; TVF = null; S.tvOn = false; S.rol = null; S.quien = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+function salirTV() { tvMusicaOff(); try { localStorage.removeItem('pr-tv'); } catch (e) {} clearInterval(TVT); TVT = null; TVQ.length = 0; TVCUR = null; S.tvOn = false; S.rol = null; S.quien = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
 const esTV = () => S.rol === 'pantalla';
 function tvSonar() { for (let k = 0; k < 2; k++) { const b = k * 1.6; tono(1047, b, 0.5, 'sine', 0.9); tono(784, b + 0.45, 0.5, 'sine', 0.9); tono(1319, b + 0.9, 0.7, 'sine', 0.9); } }
 /* Qué se muestra: comandas de cocina (la cafetería sale directo de la mesa y no pasa por aquí) */
@@ -425,32 +425,54 @@ function tvMusicaOff() { tvYTOff(); clearInterval(TVM.t); TVM.t = null; if (TVM.
 /* mientras suena la campana de pedido listo, la música baja y luego vuelve */
 function tvMusicaBaja() { if (TVY.p && TVY.p.setVolume) { try { TVY.p.setVolume(12); setTimeout(() => { try { TVY.p && TVY.p.setVolume(60); } catch (e) {} }, 7500); } catch (e) {} } if (!TVM.g || !AC) return; const t = AC.currentTime; try { TVM.g.gain.cancelScheduledValues(t); TVM.g.gain.setValueAtTime(TVM.g.gain.value || 0.16, t); TVM.g.gain.exponentialRampToValueAtTime(0.02, t + 0.3); TVM.g.gain.setValueAtTime(0.02, t + 6); TVM.g.gain.exponentialRampToValueAtTime(0.16, t + 9); } catch (e) {} }
 const tvMesaNom = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
+/* Anuncios: cada pedido que entra a cocina y cada pedido listo se anuncia uno por uno (en fila, ninguno se salta),
+   con sonido y voz en español ("Mesa 7, su pedido está listo"). Listo = aviso a pantalla completa; preparando = cinta abajo. */
+const TVQ = []; let TVCUR = null;
+const TVVOZ = { on: (() => { try { return localStorage.getItem('pr-tv-voz') !== 'no'; } catch (e) { return true; } })() };
+function tvHablar(txt) {
+  if (!TVVOZ.on || !S.tvOn || !('speechSynthesis' in window)) return;
+  try { const u = new SpeechSynthesisUtterance(txt); const vs = speechSynthesis.getVoices(); const v = vs.find(x => /^es[-_]CL/i.test(x.lang)) || vs.find(x => /^es[-_](419|US|MX|AR)/i.test(x.lang)) || vs.find(x => /^es/i.test(x.lang));
+    if (v) u.voice = v; u.lang = v ? v.lang : 'es-CL'; u.rate = 0.95; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
+}
+function tvSiguiente() {
+  if (TVCUR && Date.now() < TVCUR.hasta) return false;
+  TVCUR = TVQ.shift() || null; if (!TVCUR) return true;
+  TVCUR.hasta = Date.now() + (TVCUR.tipo === 'listo' ? 7000 : 4500);
+  if (S.tvOn) {
+    tvMusicaBaja();
+    if (TVCUR.tipo === 'listo') tvSonar(); else { tono(880, 0, 0.5, 'sine', 0.35); tono(1175, 0.25, 0.7, 'sine', 0.3); }
+    const dicho = TVCUR.voz; setTimeout(() => tvHablar(dicho), TVCUR.tipo === 'listo' ? 1700 : 900);
+  }
+  return true;
+}
 function tvCheck(dat) {
-  /* Pedido que entra a cocina: aviso suave arriba "se está preparando" (una vez por comanda) */
+  const nomGrupo = g => g.mesa === 0 || g.mesa >= 1000 ? tvMeson(g).big : tvMesaNom(g.mesa);
+  const vozNom = g => g.mesa >= 1000 ? 'Pedido número ' + (g.mesa - 1000) + (pedDe(g.mesa) && pedDe(g.mesa).cliente ? ', ' + pedDe(g.mesa).cliente : '') : g.mesa === 0 ? ((g.cs[0].note || '').trim() && (g.cs[0].note || '').trim().length <= 24 ? g.cs[0].note.trim() : 'Pedido de mostrador') : (g.mesa > 100 ? 'Segundo piso, mesa ' + (g.mesa - 100) : 'Mesa ' + g.mesa);
+  /* entra a cocina: "se está preparando" (una vez por comanda) */
   const np = [...dat.pids].filter(id => TVPP && !TVPP.has(id) && !TVPV.has(id));
   if (TVPP === null) dat.pids.forEach(id => TVPV.add(id));
   TVPP = dat.pids; np.forEach(id => TVPV.add(id));
-  if (np.length) {
-    const gs = [...dat.prep, ...dat.prepSala].filter(x => x.cs.some(c => np.includes(c.id)));
-    const txt = gs.map(g => g.mesa === 0 || g.mesa >= 1000 ? tvMeson(g).big : tvMesaNom(g.mesa));
-    if (txt.length) { TVB = { hasta: Date.now() + 8000, txt: [...new Set(txt)].slice(0, 3).join(' · ') }; if (S.tvOn) { tono(880, 0, 0.5, 'sine', 0.35); tono(1175, 0.25, 0.7, 'sine', 0.3); } }
-  }
+  [...dat.prep, ...dat.prepSala].filter(x => x.cs.some(c => np.includes(c.id))).forEach(g => {
+    TVQ.push({ tipo: 'prep', txt: nomGrupo(g), voz: vozNom(g) + ', su pedido se está preparando.' }); });
+  /* listo: aviso grande por cada mesa o pedido */
   const nuevos = [...dat.ids].filter(id => TVPREV && !TVPREV.has(id));
   TVPREV = dat.ids;
-  if (!nuevos.length) return;
-  const g = [...dat.meson, ...dat.sala].find(x => x.cs.some(c => nuevos.includes(c.id)));
-  if (g) { const m = g.mesa === 0 || g.mesa >= 1000; const t = m ? tvMeson(g) : null;
-    TVF = { hasta: Date.now() + 7000, tit: m ? '¡Tu pedido está listo!' : 'Listo para servir', big: m ? t.big : tvMesaNom(g.mesa), sub: m ? 'Retíralo en el mesón' + (t.sub && g.mesa >= 1000 ? ' · ' + t.sub : '') : (g.cs.find(c => c.garzon) || {}).garzon ? 'Garzón: ' + g.cs.find(c => c.garzon).garzon : 'Garzón disponible, por favor' }; }
-  if (S.tvOn) { tvMusicaBaja(); tvSonar(); }
+  [...dat.meson, ...dat.sala].filter(x => x.cs.some(c => nuevos.includes(c.id))).reverse().forEach(g => {
+    const m = g.mesa === 0 || g.mesa >= 1000, t = m ? tvMeson(g) : null, gz = (g.cs.find(c => c.garzon) || {}).garzon || '';
+    TVQ.push({ tipo: 'listo', tit: m ? '¡Tu pedido está listo!' : 'Listo para servir', big: m ? t.big : tvMesaNom(g.mesa),
+      sub: m ? 'Retíralo en el mesón' + (t.sub && g.mesa >= 1000 ? ' · ' + t.sub : '') : gz ? 'Garzón: ' + gz : 'Garzón disponible, por favor',
+      voz: vozNom(g) + (m ? ', su pedido está listo. Retírelo en el mesón.' : ', su pedido está listo.' + (gz ? ' ' + gz + ', por favor.' : '')) });
+  });
+  tvSiguiente();
 }
 function tvHTML() {
   const dat = tvDatos(); tvCheck(dat);
   const h = new Date(), reloj = h.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
   const salir = `<button class="tv-salir" data-act="tvsalir" aria-label="Salir de la pantalla">Salir</button>`;
-  const salirB = salir + (S.tvOn ? `<button class="tv-mus" data-act="tvmus" aria-label="Música de fondo">♪ Música: ${TVM.on ? 'sí' : 'no'}</button>` : '') + (S.tvOn ? '' : `<button class="tv-on" data-act="tvon" autofocus>🔊 Presiona OK para activar el sonido</button>`);
+  const salirB = salir + (S.tvOn ? `<div class="tv-bts"><button class="tv-mus" data-act="tvvoz" aria-label="Anuncios con voz">🗣️ Voz: ${TVVOZ.on ? 'sí' : 'no'}</button><button class="tv-mus" data-act="tvmus" aria-label="Música de fondo">♪ Música: ${TVM.on ? 'sí' : 'no'}</button></div>` : '') + (S.tvOn ? '' : `<button class="tv-on" data-act="tvon" autofocus>🔊 Presiona OK para activar el sonido</button>`);
   const top = `<div class="tv-top"><div class="tv-marca">${LOGO_TAZA}<b>${esc(D.name)}</b></div><div class="tv-reloj" id="tv-reloj">${reloj}</div></div>`;
-  if (TVF && Date.now() < TVF.hasta) return `<div class="tv tv-flash"><div class="tv-flash-c"><div class="tv-flash-t">🔔 ${esc(TVF.tit)}</div><div class="tv-flash-n">${esc(TVF.big)}</div><div class="tv-flash-s">${esc(TVF.sub)}</div></div>${salir}</div>`;
-  TVF = null;
+  const F = TVCUR && TVCUR.tipo === 'listo' ? TVCUR : null;
+  if (F) return `<div class="tv tv-flash"><div class="tv-flash-c"><div class="tv-flash-t">🔔 ${esc(F.tit)}</div><div class="tv-flash-n">${esc(F.big)}</div><div class="tv-flash-s">${esc(F.sub)}</div></div>${salir}${TVQ.length ? `<div class="tv-cola">+${TVQ.length} más</div>` : ''}</div>`;
   const nada = !dat.meson.length && !dat.sala.length && !dat.prep.length && !dat.prepSala.length;
   if (nada) {
     const logo = TV_LOGO[D.id];
@@ -464,7 +486,7 @@ function tvHTML() {
   const tarjS = g => { const gz = (g.cs.find(c => c.garzon) || {}).garzon || ''; return `<div class="tv-card sala"><div class="tv-n">${esc(tvMesaNom(g.mesa))}</div><div class="tv-s">${gz ? '🙋 ' + esc(gz) : 'Garzón disponible'}</div><div class="tv-it">${esc(g.cs.flatMap(c => c.items).map(i => i.q + '× ' + i.n).join(', '))}</div></div>`; };
   const prep = g => { const t = tvMeson(g); return `<div class="tv-chip">🍳 ${esc(t.big)}${g.mesa >= 1000 && t.sub ? ' · ' + esc(t.sub) : ''}</div>`; };
   const prepS = g => `<div class="tv-chip">🍳 ${esc(tvMesaNom(g.mesa))}</div>`;
-  const banner = TVB && Date.now() < TVB.hasta ? `<div class="tv-banner">🍳 ${esc(TVB.txt)} · tu pedido se está preparando</div>` : '';
+  const banner = TVCUR && TVCUR.tipo === 'prep' ? `<div class="tv-banner">🍳 ${esc(TVCUR.txt)} · tu pedido se está preparando</div>` : '';
   return `<div class="tv">${top}${banner}<div class="tv-cols">
     <section class="tv-col"><h2>🛍️ Mostrador</h2>${dat.meson.length ? `<h3 class="ok">✅ Listo, retíralo</h3><div class="tv-lista">${dat.meson.map(tarjM).join('')}</div>` : ''}
       ${dat.prep.length ? `<h3>🍳 Se está preparando</h3><div class="tv-chips">${dat.prep.slice(0, 10).map(prep).join('')}</div>` : ''}${!dat.meson.length && !dat.prep.length ? '<p class="tv-vacio">Sin pedidos por ahora</p>' : ''}</section>
@@ -480,8 +502,8 @@ function tvTicker() {
     const r = document.getElementById('tv-reloj'); if (r) r.textContent = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
     const s = Math.floor(Date.now() / 1000);
     if (s % 30 === 0 && S.user && !document.hidden && s !== TVPOLL) { TVPOLL = s; try { await cargar(new Set(['com', 'ped', 'menu'])); } catch (e) {} render(); return; }
-    if (TVB && Date.now() >= TVB.hasta) { TVB = null; render(); return; }
-    if (s % 8 === 0 || (TVF && Date.now() >= TVF.hasta)) { if (s % 8 === 0) TVSL++; render(); }
+    if (TVCUR && Date.now() >= TVCUR.hasta) { TVCUR = null; tvSiguiente(); render(); return; }
+    if (s % 8 === 0) { if (s % 8 === 0) TVSL++; render(); }
   }, 1000);
 }
 
@@ -2303,6 +2325,7 @@ document.addEventListener('click', async e => {
       if (d.k.startsWith('g:')) { const g = D.garzones.find(x => x.n === d.k.slice(2)); if (g && !g.pin) { const r = await loginRol('garzon', g.id, ''); if (r.legacy) SIN_PASES = true; entrar('garzon', g.n, r.ok ? r.token : ''); render(); return; } }
       S.qk = d.k; render(); return;
     }
+    if (a === 'tvvoz') { TVVOZ.on = !TVVOZ.on; try { localStorage.setItem('pr-tv-voz', TVVOZ.on ? 'si' : 'no'); } catch (x) {} if (TVVOZ.on) tvHablar('Anuncios con voz activados.'); else try { speechSynthesis.cancel(); } catch (x) {} render(); return; }
     if (a === 'tvmusabrir') { S.tvMusAbrir = true; render(); return; }
     if (a === 'tvmuscerrar') { S.tvMusAbrir = false; delete S.f['tvmus-g']; render(); return; }
     if ((a === 'tvmusgg' || a === 'tvmusgq') && puedeMusica()) { if (await tvMusGuardar(a === 'tvmusgq' ? '' : ($('#tvmus-g') || {}).value)) S.tvMusAbrir = false; render(); return; }

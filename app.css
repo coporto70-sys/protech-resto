@@ -155,10 +155,12 @@ table{border-collapse:collapse}
 .quien-av.tv{background:#2b1b10;color:var(--gold-l)}
 .tv-logo .tv-idle{background:radial-gradient(circle at 50% 45%,#fffaf2 0,#f6ecdc 70%)}
 .tv-marca-img{max-width:70%;max-height:80%;object-fit:contain;animation:tvRespira 8s ease-in-out infinite}
-.tv-mus{position:fixed;bottom:.6em;right:.8em;background:#2b1b10cc;color:var(--gold-l);border:1px solid #c9a24a55;font-size:.8em;padding:.35em .9em;border-radius:2em}
+.tv-mus{background:#2b1b10cc;color:var(--gold-l);border:1px solid #c9a24a55;font-size:.8em;padding:.35em .9em;border-radius:2em}
 .tv-mus:focus{outline:3px solid #fff}
 @keyframes tvRespira{50%{transform:scale(1.03)}}
 #tv-yt{position:fixed;left:.8em;bottom:.6em;width:240px;height:135px;border-radius:8px;overflow:hidden;z-index:50;opacity:.85;box-shadow:0 4px 16px #0008}
 #tv-yt iframe{width:100%;height:100%;border:0}
 .tv-col h3.ok{color:#86efac}
 .tv-banner{position:fixed;bottom:1.6em;left:50%;transform:translateX(-50%);z-index:40;background:#c9a24a;color:#2b1b10;font-weight:800;font-size:1.5em;padding:.5em 1.4em;border-radius:2em;box-shadow:0 8px 30px #000a;animation:tvEntra .5s ease;white-space:nowrap}
+.tv-bts{position:fixed;bottom:.6em;right:.8em;display:flex;gap:.4em;z-index:45}
+.tv-cola{position:fixed;bottom:1em;left:50%;transform:translateX(-50%);font-size:1.3em;font-weight:800;opacity:.9}
