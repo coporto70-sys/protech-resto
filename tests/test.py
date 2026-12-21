@@ -1342,7 +1342,7 @@ def tv_db():
      {'id':'t1','local_id':'L1','mesa':0,'items':[{'n':'Sándwich','q':1,'p':4000,'e':'cocina'}],'nota':'Juan','estado':'listo','garzon':'','created_at':iso(10),'cerrada':False},
      {'id':'t2','local_id':'L1','mesa':5,'items':[{'n':'Lasaña','q':2,'p':6000,'e':'cocina'}],'nota':'','estado':'listo','garzon':'Ana','created_at':iso(12),'cerrada':False},
      {'id':'t3','local_id':'L1','mesa':1003,'items':[{'n':'Torta','q':1,'p':9000,'e':'cocina'}],'nota':'','estado':'preparando','garzon':'','created_at':iso(5),'cerrada':False},
-     {'id':'t4','local_id':'L1','mesa':2,'items':[{'n':'Café','q':1,'p':2500,'e':'cafeteria'}],'nota':'','estado':'listo','garzon':'Ana','created_at':iso(3),'cerrada':False}]
+     {'id':'t4','local_id':'L1','mesa':2,'items':[{'n':'Café','q':1,'p':2500,'e':'cafeteria'}],'nota':'','estado':'entregado','garzon':'Ana','created_at':iso(40),'cerrada':False}]
     db['resto_pedidos']=[{'id':'p3','local_id':'L1','num':1003,'tipo':'llevar','cliente':'María','cerrado':False}]
     return db
 LS_TV="localStorage.setItem('pr-tv', JSON.stringify({lid:'L1'}));"
@@ -1353,7 +1353,7 @@ def TV(pg):
     check('TV: mostrador listo con el nombre de la nota', 'Juan' in t)
     check('TV: mesa lista con su garzón', 'Mesa 5' in t and 'Ana' in t and 'Lasaña' in t)
     check('TV: para llevar en preparación con número', 'preparando' in t.lower() and '#3' in t)
-    check('TV: la cafetería no aparece (sale directo)', 'Mesa 2' not in t)
+    check('TV: una cafetería vieja de mesa no aparece al abrir la pantalla', 'Mesa 2' not in t)
     check('TV: botón para activar sonido', pg.locator('[data-act="tvon"]').count()==1)
     check('TV: sin pestañas ni datos de caja', pg.locator('[data-act="tab"]').count()==0)
     pg.click('[data-act="tvon"]'); pg.wait_for_timeout(200)
@@ -1431,4 +1431,26 @@ def TV8(pg):
     pg.click('[data-act="tvvoz"]'); pg.wait_for_timeout(200)
     check('TV8: botón para apagar la voz', 'Voz: no' in pg.inner_text('.tv-bts'))
 e=run({'email':'dueno@sp.cl','role':'','db':tv_db()},TV8,LS_TV,{'width':1280,'height':720}); print('ERR TV8',e)
+def TV9(pg):
+    pg.evaluate("window.__HABLA=[]; Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[{lang:'es-CL'}],speak:u=>window.__HABLA.push(u.text),cancel(){}}}); window.SpeechSynthesisUtterance=function(t){this.text=t;}")
+    pg.click('[data-act="tvon"]'); pg.wait_for_timeout(300)
+    mk="(id,mesa,e)=>window.__DB.resto_comandas.push({id,local_id:'L1',mesa,items:[{n:'Café',q:1,p:2500,e}],nota:'',estado:e==='cafeteria'?'entregado':'pendiente',garzon:'Ana',created_at:new Date().toISOString(),cerrada:False})".replace('False','false')
+    # 1) mesa pide solo cafetería -> se anuncia
+    pg.evaluate("("+mk+")('k1',9,'cafeteria')"); pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(1500)
+    t=pg.inner_text('#app')
+    check('TV9: una mesa que pide solo cafetería se anuncia', 'Mesa 9' in t and 'se está preparando' in t.lower())
+    pg.evaluate("TVCUR.hasta=0"); pg.wait_for_timeout(1500)
+    check('TV9: la voz la anuncia', any('Mesa 9' in x for x in pg.evaluate("window.__HABLA")))
+    # 2) mostrador solo cafetería -> no se anuncia
+    pg.evaluate("("+mk+")('k2',0,'cafeteria')"); pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(1500)
+    pg.evaluate("TVCUR=null; tvSiguiente(); render()"); pg.wait_for_timeout(300)
+    check('TV9: mostrador con solo cafetería NO se anuncia', len(pg.evaluate("TVQ.concat(TVCUR?[TVCUR]:[]).filter(x=>/mostrador/i.test(x.voz)).map(x=>x.voz)"))==0 and not any('mostrador' in x.lower() for x in pg.evaluate("window.__HABLA")))
+    # 3) mostrador con cocina -> sí
+    pg.evaluate("("+mk+")('k3',0,'cocina')"); pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(1500)
+    check('TV9: mostrador con cosas de cocina sí se anuncia', any('mostrador' in x.lower() and 'preparando' in x for x in pg.evaluate("window.__HABLA")) or 'mostrador' in pg.evaluate("JSON.stringify([TVCUR,TVQ])").lower())
+    # 4) para llevar con cafetería -> sí
+    pg.evaluate("TVQ.length=0; TVCUR=null"); pg.evaluate("window.__HABLA.length=0")
+    pg.evaluate("("+mk+")('k4',1003,'cafeteria')"); pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(1500)
+    check('TV9: para llevar con cafetería se anuncia', any('Pedido número 3' in x for x in pg.evaluate("window.__HABLA")) or 'Pedido número 3' in pg.evaluate("JSON.stringify([TVCUR,TVQ])"))
+e=run({'email':'dueno@sp.cl','role':'','db':tv_db()},TV9,LS_TV,{'width':1280,'height':720}); print('ERR TV9',e)
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

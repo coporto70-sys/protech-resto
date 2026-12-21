@@ -300,6 +300,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) pant
    Sin pedidos listos, pasa las fotos de la carta. Solo mira: no cambia nada en la base.
    Se entra desde "¿Quién eres?" → Pantalla del local, o abriendo resto.protechdigital.cl/?pantalla (queda fija aunque la tele se apague). */
 const TV_URL = /[?&#]pantalla\b/i.test(location.search + location.hash);
+const TV_CAFE_MIN = 5;           /* un pedido de cafetería (mesa o para llevar) figura "se está preparando" 5 min: no tiene paso de "listo" porque los garzones lo preparan y entregan */
+const TVC = new Map();           /* id de comanda de cafetería → momento en que esta pantalla la vio */
 const TV_MIN = 15;                 /* un pedido listo se deja de mostrar a los 15 min aunque nadie marque "Entregado" */
 const TVV = new Map();             /* id de comanda → momento en que esta pantalla la vio lista */
 let TVPP = null; const TVPV = new Set();
@@ -320,7 +322,12 @@ function tvDatos() {
   [...TVV.keys()].forEach(id => { const c = cm.find(x => x.id === id); if (!c || c.estado !== 'listo') TVV.delete(id); });
   const vivo = c => c.estado === 'listo' && now - (TVV.get(c.id) || now) < TV_MIN * 60000;
   const mesonDe = c => c.mesa === 0 || c.mesa >= 1000;
-  const listos = cm.filter(vivo), prepAll = cm.filter(c => c.estado === 'pendiente' || c.estado === 'preparando'), prep = prepAll.filter(mesonDe);
+  /* Cafetería: se anuncian las de mesas y de para llevar/delivery; las del mostrador no */
+  const cafeAll = D.comandas.filter(c => !c.cerrada && esCafe(c) && c.mesa !== 0);
+  [...TVC.keys()].forEach(id => { if (!cafeAll.some(c => c.id === id)) TVC.delete(id); });
+  cafeAll.forEach(c => { if (!TVC.has(c.id)) TVC.set(c.id, TVPP === null ? c.t : now); });
+  const cafeRec = cafeAll.filter(c => now - TVC.get(c.id) < TV_CAFE_MIN * 60000);
+  const listos = cm.filter(vivo), prepAll = cm.filter(c => c.estado === 'pendiente' || c.estado === 'preparando').concat(cafeRec), prep = prepAll.filter(mesonDe);
   const porMesa = arr => { const g = new Map(); arr.forEach(c => { const k = c.mesa === 0 ? 'm:' + c.id : 'n:' + c.mesa; if (!g.has(k)) g.set(k, []); g.get(k).push(c); }); return [...g.values()].map(cs => ({ cs, mesa: cs[0].mesa, t: Math.max(...cs.map(c => TVV.get(c.id) || c.t)) })).sort((a, b) => b.t - a.t); };
   return { meson: porMesa(listos.filter(mesonDe)), sala: porMesa(listos.filter(c => !mesonDe(c))), prep: porMesa(prep).reverse(), prepSala: porMesa(prepAll.filter(c => !mesonDe(c))).reverse(), pids: new Set(prepAll.map(c => c.id)), ids: new Set(listos.map(c => c.id)) };
 }
