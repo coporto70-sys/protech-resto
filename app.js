@@ -364,6 +364,31 @@ function tvYT() {
   return true;
 }
 function tvYTOff() { if (TVY.p) { try { TVY.p.destroy(); } catch (e) {} TVY.p = null; } TVY.key = ''; const c = document.getElementById('tv-yt'); if (c) c.remove(); }
+/* Guardar la música de la tele: administradora, ingeniero y garzones (migración 049). Sin la 049, solo la administradora (update directo). */
+async function tvMusGuardar(u) {
+  u = (u || '').trim();
+  if (u && !ytParse(u)) { toast('Ese link no es de YouTube. Copia el link del video o de la lista desde YouTube.', 'tk-c'); return false; }
+  let r = await sb.rpc('resto_tv_musica_set', { p_url: u });
+  if (r.error && sinFuncion(r.error)) {
+    if (!esAdm()) { toast('Falta activar que los garzones cambien la música (migración 049). Avisa a Protech.', 'tk-c'); return false; }
+    r = await sb.from('resto_locales').update({ tv_musica: u || null }).eq('id', D.id);
+  }
+  const m = (r.error && r.error.message) || '';
+  if (r.error) { toast(/sin_permiso/.test(m) ? 'No tienes permiso para cambiar la música de la tele.' : /no_youtube/.test(m) ? 'Ese link no es de YouTube.' : /tv_musica/.test(m) ? 'Falta activar la música de YouTube en la base de datos. Avisa a Protech.' : 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.', 'tk-c'); return false; }
+  delete S.f['tvmus-url']; delete S.f['tvmus-g']; await cargar();
+  toast(u ? 'Música guardada: la tele la toma sola' : 'La tele vuelve al piano suave', 'tk-l'); return true;
+}
+const puedeMusica = () => esAdm() || esGarzonRol();
+/* Garzones: botón "🎵 Música de la tele" en Mesas */
+function tvMusGarzonHTML() {
+  if (!esGarzonRol() || !L().tvMusOk) return '';
+  const l = L();
+  if (!S.tvMusAbrir) return `<div style="margin-bottom:10px"><button class="btn-line" data-act="tvmusabrir">🎵 Música de la tele${l.tvMusica ? ' · YouTube' : ''}</button></div>`;
+  return `<div class="card" style="margin-bottom:12px;display:grid;gap:8px"><b>🎵 Música de la tele</b>
+    <p class="mut" style="margin:0">${l.tvMusica ? 'Ahora suena un link de YouTube' + (l.tvMusicaPor ? ' que puso ' + esc(l.tvMusicaPor) : '') + '.' : 'Ahora suena el piano suave de la pantalla.'} Pega un link de YouTube (video, lista o transmisión) y la tele lo pone sola.</p>
+    <input id="tvmus-g" data-keep inputmode="url" placeholder="https://www.youtube.com/watch?v=…" value="${S.f['tvmus-g'] !== undefined ? fv('tvmus-g') : esc(l.tvMusica || '')}">
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ok" data-act="tvmusgg">Guardar música</button>${l.tvMusica ? '<button class="btn-line" data-act="tvmusgq">Volver al piano</button>' : ''}<button class="btn-line" data-act="tvmuscerrar">Cerrar</button></div></div>`;
+}
 /* Logo del local en la pantalla de espera (en vez de las fotos de la carta) */
 const TV_LOGO = { 'acc13591-e235-400d-8f1b-3b5f4eea9944': 'logos/superpastel.png' };
 /* Música de fondo: piano suave de cafetería generado en el propio navegador (sin canciones con derechos de autor).
@@ -514,7 +539,7 @@ async function cargar(parcial) {
   D.qrOk = !!(qrp && !qrp.error && qra && !qra.error);
   D.qrc = D.qrOk && !!loc.data.qr_confirmar;
   D.qrsa = !!loc.data.qr_solo_avisos;
-  D.tvMusOk = 'tv_musica' in loc.data; D.tvMusica = loc.data.tv_musica || '';
+  D.tvMusOk = 'tv_musica' in loc.data; D.tvMusica = loc.data.tv_musica || ''; D.tvMusicaPor = loc.data.tv_musica_por || '';
   if (esTV() && S.tvOn && TVM.on && (TVY.key || ytParse(D.tvMusica))) { if (ytParse(D.tvMusica)) { clearInterval(TVM.t); TVM.t = null; } setTimeout(tvMusica, 0); }
   D.qrPend = D.qrOk ? (qrp.data || []).map(r => ({ id: r.id, mesa: r.mesa, gz: r.garzon || '', items: r.items || [], nota: r.nota || '', t: +new Date(r.created_at) })) : [];
   D.qrAv = D.qrOk ? (qra.data || []).map(r => ({ id: r.id, mesa: r.mesa, tipo: r.tipo, gz: r.garzon || '', t: +new Date(r.created_at) })) : [];
@@ -719,7 +744,7 @@ function mesasHTML() {
   const resumen = `<p class="mut" style="margin-bottom:10px"><b>${oc.length}</b> de ${ocup.length} mesas ocupadas · por cobrar en mesas <b>${money(enMesas)}</b></p>`;
   const pedidas = ocup.filter(n => abiertas(n).length && cuentaPedida(n));
   const avisoCuentas = puedeCobrarMesa() && pedidas.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--brand)"><b>🧾 Cuentas por cobrar en caja</b>${pedidas.map(n => `<div class="row"><div><b>${nm(n)}</b> · ${esc(duenoMesa(n) || 'sin garzón')} · ${money(totalMesa(n))}<div class="mut">${esc(ppTexto(ppDe(n)))}</div></div><button class="btn-ok" data-act="cobrarmesa" data-n="${n}" ${cajaAbierta() ? '' : 'disabled'}>Cobrar</button></div>`).join('')}${cajaAbierta() ? '' : '<p class="mut" style="margin-top:6px">Abre la caja para poder cobrar.</p>'}</div>` : '';
-  return `<h2>Mesas</h2>${resumen}${avisoCuentas}${pushCardHTML()}${anuPendientesHTML()}${qrPanelHTML()}${avisoListos}${cartaPed}${l.mesas2 ? '<div class="piso">Piso 1</div>' : ''}<div class="grid">${g}</div>${l.mesas2 ? `<div class="piso">Piso 2</div><div class="grid">${g2}</div>` : ''}<p class="mut" style="margin-top:14px">Toca una mesa para tomar un pedido. Verde = pedido listo para llevar.</p>`;
+  return `<h2>Mesas</h2>${tvMusGarzonHTML()}${resumen}${avisoCuentas}${pushCardHTML()}${anuPendientesHTML()}${qrPanelHTML()}${avisoListos}${cartaPed}${l.mesas2 ? '<div class="piso">Piso 1</div>' : ''}<div class="grid">${g}</div>${l.mesas2 ? `<div class="piso">Piso 2</div><div class="grid">${g2}</div>` : ''}<p class="mut" style="margin-top:14px">Toca una mesa para tomar un pedido. Verde = pedido listo para llevar.</p>`;
 }
 const mesasAbiertas = () => [...new Set(L().comandas.filter(c => !c.cerrada && c.mesa > 0).map(c => c.mesa))].sort((a, b) => a - b);
 function porCobrarHTML() {
@@ -1856,7 +1881,7 @@ function cartaHTML() {
   <div class="card" style="margin-top:12px;display:grid;gap:6px"><b>📺 Pantalla de pedidos listos</b>
     <p class="mut" style="margin:0">Muestra en la tele del local los pedidos que cocina marca listos, con sonido: lo que el cliente retira en el mesón y las mesas que el garzón debe servir. Sin pedidos, pasa las fotos de la carta.</p>
     <p class="mut" style="margin:0">En la tele (Android TV) abre el navegador en <b>resto.protechdigital.cl/?pantalla</b>, entra con el correo del local y presiona OK para activar el sonido. Queda fija aunque se apague la tele. Para la venta mostrador, escribe el nombre del cliente en la nota y saldrá en la pantalla.</p>
-    ${esAdm() ? `<label class="mut">Música de la pantalla: link de YouTube (un video, una lista o una transmisión). Vacío = piano suave incluido.<input id="tvmus-url" data-keep placeholder="https://www.youtube.com/watch?v=… o …?list=…" value="${S.f['tvmus-url'] !== undefined ? fv('tvmus-url') : esc(l.tvMusica || '')}"></label>
+    ${esAdm() ? `<label class="mut">Música de la pantalla: link de YouTube (un video, una lista o una transmisión). Vacío = piano suave incluido.${l.tvMusicaPor ? ' La puso: ' + esc(l.tvMusicaPor) + '.' : ''} Los garzones también la pueden cambiar desde Mesas.<input id="tvmus-url" data-keep placeholder="https://www.youtube.com/watch?v=… o …?list=…" value="${S.f['tvmus-url'] !== undefined ? fv('tvmus-url') : esc(l.tvMusica || '')}"></label>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ok" data-act="tvmusguardar">Guardar música</button>${l.tvMusica ? '<button class="btn-line" data-act="tvmusquitar">Volver al piano</button>' : ''}</div>
     <p class="mut" style="margin:0">En la tele se ve un mini reproductor en una esquina (YouTube no deja reproducir escondido) y baja el volumen cuando suena la campana. Si el video tiene anuncios, también se escucharán. La música que se pone en el local es responsabilidad del local.</p>` : ''}</div>
   <div class="card" style="margin-top:12px;display:grid;gap:8px"><b>Pedido por QR</b>
@@ -2264,6 +2289,9 @@ document.addEventListener('click', async e => {
       if (d.k.startsWith('g:')) { const g = D.garzones.find(x => x.n === d.k.slice(2)); if (g && !g.pin) { const r = await loginRol('garzon', g.id, ''); if (r.legacy) SIN_PASES = true; entrar('garzon', g.n, r.ok ? r.token : ''); render(); return; } }
       S.qk = d.k; render(); return;
     }
+    if (a === 'tvmusabrir') { S.tvMusAbrir = true; render(); return; }
+    if (a === 'tvmuscerrar') { S.tvMusAbrir = false; delete S.f['tvmus-g']; render(); return; }
+    if ((a === 'tvmusgg' || a === 'tvmusgq') && puedeMusica()) { if (await tvMusGuardar(a === 'tvmusgq' ? '' : ($('#tvmus-g') || {}).value)) S.tvMusAbrir = false; render(); return; }
     if (a === 'tvmus') { TVM.on = !TVM.on; try { localStorage.setItem('pr-tv-mus', TVM.on ? 'si' : 'no'); } catch (x) {} if (TVM.on) tvMusica(); else tvMusicaOff(); render(); return; }
     if (a === 'tvon') { S.tvOn = true; ctx(); if (TVM.on) setTimeout(tvMusica, 2500); try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen(); } catch (x) {} pantalla(); tvSonar(); render(); return; }
     if (a === 'tvsalir') { if (!pideOk('¿Salir de la pantalla de pedidos? La tele dejará de mostrar los pedidos listos.')) return; salirTV(); S.tvNo = true; render(); return; }
@@ -2923,13 +2951,7 @@ document.addEventListener('click', async e => {
         if (esAdm() && confirm('¿Desactivar los accesos por PIN? Todos volverán a ver todo.')) { const r = await pinSet('admin', 'admin', ''); if (r.error && sinFuncion(r.error)) fallo(await sb.from('resto_locales').update({ admin_pin: null }).eq('id', D.id)); else fallo(r); }
       }
       else if (a === 'settramo' && esIng()) { const v = Math.min(4, Math.max(1, Math.round(+$('#tramo-sel').value) || 4)); if (!fallo(await sb.from('resto_locales').update({ tramo: v }).eq('id', D.id))) toast('Tramo ' + v + ' · ' + TRAMOS[v - 1].nombre, 'tk-l'); }
-      else if ((a === 'tvmusguardar' || a === 'tvmusquitar') && esAdm()) {
-        const u = a === 'tvmusquitar' ? '' : (($('#tvmus-url') || {}).value || '').trim();
-        if (u && !ytParse(u)) { toast('Ese link no es de YouTube. Copia el link del video o de la lista desde YouTube.', 'tk-c'); }
-        else { const r = await sb.from('resto_locales').update({ tv_musica: u || null }).eq('id', D.id);
-          if (r.error && /tv_musica/i.test(r.error.message || '')) toast('Falta activar la música de YouTube en la base de datos (migración 048). Avisa a Protech.', 'tk-c');
-          else if (!fallo(r)) { delete S.f['tvmus-url']; await cargar(); toast(u ? 'Música guardada: la tele la toma sola' : 'La tele vuelve al piano suave', 'tk-l'); } }
-      }
+      else if ((a === 'tvmusguardar' || a === 'tvmusquitar') && esAdm()) { await tvMusGuardar(a === 'tvmusquitar' ? '' : ($('#tvmus-url') || {}).value); }
       else if (a === 'qrtoggle' && esAdm()) { fallo(await sb.from('resto_locales').update({ qr_activo: !L().qr }).eq('id', D.id)); }
       else if (a === 'qrimprimir' && esAdm()) { imprimirQR(); }
       else if (a === 'fotoquitar' && esIng()) { const i = L().menu.find(x => x.id === d.id); if (i && confirm('¿Quitar la foto de «' + i.n + '»?')) { if (!fallo(await sb.from('resto_menu').update({ foto: null }).eq('id', i.id))) { borrarFotoVieja(i.f); await cargar(); } } }

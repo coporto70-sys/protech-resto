@@ -1398,4 +1398,18 @@ def TV5(pg):
 db5=tv_db(); db5['resto_locales'][0]['tv_musica']='https://www.youtube.com/watch?v=jfKfPfyJRdk'
 e=run({'email':'dueno@sp.cl','role':'','db':db5},TV5,LS_TV); print('ERR TV5',[x for x in e if 'youtube' not in x.lower() and 'ERR_' not in x])
 
+LS_ANA_TV=None
+def TV6(pg):
+    t=pg.inner_text('#app')
+    check('TV6: el garzón ve el botón Música de la tele en Mesas', pg.locator('[data-act="tvmusabrir"]').count()==1)
+    pg.click('[data-act="tvmusabrir"]'); pg.wait_for_timeout(200)
+    pg.fill('#tvmus-g','https://youtu.be/jfKfPfyJRdk'); pg.click('[data-act="tvmusgg"]'); pg.wait_for_timeout(400)
+    check('TV6: el garzón guarda la música desde su celular', pg.evaluate("window.__DB.resto_locales[0].tv_musica")=='https://youtu.be/jfKfPfyJRdk' and ['resto_tv_musica_set',{'p_url':'https://youtu.be/jfKfPfyJRdk'}] in pg.evaluate("window.__RPC"))
+    pg.click('[data-act="tvmusabrir"]'); pg.wait_for_timeout(200)
+    check('TV6: muestra quién la puso', 'que puso Ana' in pg.inner_text('#app'))
+db6=db_roles(); db6['resto_locales'][0]['tv_musica']=None
+e=run({'email':'u','role':'','db':db6},TV6,LS_ANA,{'width':390,'height':800}); print('ERR TV6',e)
+def TV7(pg):
+    check('TV7: la cocina no ve el botón de música', pg.locator('[data-act="tvmusabrir"]').count()==0 and 'cocina' in pg.inner_text('#app').lower())
+e=run({'email':'u','role':'','db':db6},TV7,"localStorage.setItem('pr-cocina', JSON.stringify({lid:'L1',quien:'Cocina'}));"); print('ERR TV7',e)
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)
