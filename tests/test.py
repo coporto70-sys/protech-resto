@@ -1349,7 +1349,7 @@ LS_TV="localStorage.setItem('pr-tv', JSON.stringify({lid:'L1'}));"
 def TV(pg):
     pg.wait_for_timeout(400)
     t=pg.inner_text('#app')
-    check('TV: muestra la pantalla de pedidos (Retira / Para servir)', 'Retira tu pedido' in t and 'Para servir' in t)
+    check('TV: muestra la pantalla de pedidos (Mostrador / Mesas)', 'Mostrador' in t and 'Mesas' in t)
     check('TV: mostrador listo con el nombre de la nota', 'Juan' in t)
     check('TV: mesa lista con su garzón', 'Mesa 5' in t and 'Ana' in t and 'Lasaña' in t)
     check('TV: para llevar en preparación con número', 'preparando' in t.lower() and '#3' in t)
@@ -1357,6 +1357,12 @@ def TV(pg):
     check('TV: botón para activar sonido', pg.locator('[data-act="tvon"]').count()==1)
     check('TV: sin pestañas ni datos de caja', pg.locator('[data-act="tab"]').count()==0)
     pg.click('[data-act="tvon"]'); pg.wait_for_timeout(200)
+    pg.evaluate("(()=>{window.__DB.resto_comandas.push({id:'t9',local_id:'L1',mesa:7,items:[{n:'Pie de limón',q:1,p:3000,e:'cocina'}],nota:'',estado:'pendiente',garzon:'Ana',created_at:new Date().toISOString(),cerrada:false});})()")
+    pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(400)
+    t=pg.inner_text('#app')
+    check('TV: pedido nuevo de mesa avisa "se está preparando"', 'Mesa 7' in t and 'se está preparando' in t.lower())
+    pg.evaluate("TVB.hasta=0; render()"); pg.wait_for_timeout(200)
+    check('TV: la mesa queda en la lista Se está preparando', 'Mesa 7' in pg.inner_text('.tv-cols'))
     pg.evaluate("(()=>{const c=window.__DB.resto_comandas.find(x=>x.id==='t3'); c.estado='listo';})()")
     pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(400)
     t=pg.inner_text('#app')
@@ -1376,7 +1382,7 @@ def TV3(pg):
     t=pg.inner_text('#app')
     check('TV3: con PIN, "¿Quién eres?" ofrece la Pantalla del local', 'Pantalla del local' in t)
     pg.click('[data-act="qsel"][data-k="tv"]'); pg.wait_for_timeout(300)
-    check('TV3: entra a la pantalla sin PIN', 'Retira tu pedido' in pg.inner_text('#app') or 'aparecerá aquí' in pg.inner_text('#app'))
+    check('TV3: entra a la pantalla sin PIN', pg.locator('.tv').count()==1)
 e=run({'email':'u','role':'','db':db_roles()},TV3); print('ERR TV3',e)
 
 def TV4(pg):

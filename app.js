@@ -302,12 +302,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) pant
 const TV_URL = /[?&#]pantalla\b/i.test(location.search + location.hash);
 const TV_MIN = 15;                 /* un pedido listo se deja de mostrar a los 15 min aunque nadie marque "Entregado" */
 const TVV = new Map();             /* id de comanda → momento en que esta pantalla la vio lista */
+let TVPP = null, TVB = null; const TVPV = new Set();
 let TVPREV = null, TVF = null, TVSL = 0, TVT = null, TVPOLL = 0;
 const tvGuardado = () => { try { const r = JSON.parse(localStorage.getItem('pr-tv') || 'null'); return !!(r && D && r.lid === D.id); } catch (e) { return false; } };
 function entrarTV() {
   RTOK = ''; S.rol = 'pantalla'; S.quien = 'Pantalla'; S.qk = null; S.pinErr = ''; S.mesa = null; S.garzon = '';
   try { localStorage.setItem('pr-tv', JSON.stringify({ lid: D.id })); localStorage.removeItem('pr-rol'); localStorage.removeItem('pr-cocina'); } catch (e) {}
-  TVPREV = null; pantalla(); tvTicker();
+  TVPREV = null; TVPP = null; pantalla(); tvTicker();
 }
 function salirTV() { tvMusicaOff(); try { localStorage.removeItem('pr-tv'); } catch (e) {} clearInterval(TVT); TVT = null; TVF = null; S.tvOn = false; S.rol = null; S.quien = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
 const esTV = () => S.rol === 'pantalla';
@@ -319,9 +320,9 @@ function tvDatos() {
   [...TVV.keys()].forEach(id => { const c = cm.find(x => x.id === id); if (!c || c.estado !== 'listo') TVV.delete(id); });
   const vivo = c => c.estado === 'listo' && now - (TVV.get(c.id) || now) < TV_MIN * 60000;
   const mesonDe = c => c.mesa === 0 || c.mesa >= 1000;
-  const listos = cm.filter(vivo), prep = cm.filter(c => mesonDe(c) && (c.estado === 'pendiente' || c.estado === 'preparando'));
+  const listos = cm.filter(vivo), prepAll = cm.filter(c => c.estado === 'pendiente' || c.estado === 'preparando'), prep = prepAll.filter(mesonDe);
   const porMesa = arr => { const g = new Map(); arr.forEach(c => { const k = c.mesa === 0 ? 'm:' + c.id : 'n:' + c.mesa; if (!g.has(k)) g.set(k, []); g.get(k).push(c); }); return [...g.values()].map(cs => ({ cs, mesa: cs[0].mesa, t: Math.max(...cs.map(c => TVV.get(c.id) || c.t)) })).sort((a, b) => b.t - a.t); };
-  return { meson: porMesa(listos.filter(mesonDe)), sala: porMesa(listos.filter(c => !mesonDe(c))), prep: porMesa(prep).reverse(), ids: new Set(listos.map(c => c.id)) };
+  return { meson: porMesa(listos.filter(mesonDe)), sala: porMesa(listos.filter(c => !mesonDe(c))), prep: porMesa(prep).reverse(), prepSala: porMesa(prepAll.filter(c => !mesonDe(c))).reverse(), pids: new Set(prepAll.map(c => c.id)), ids: new Set(listos.map(c => c.id)) };
 }
 /* Nombre que ve el cliente: para llevar "#12 · Juan"; mostrador, la nota que dejó la caja (p. ej. su nombre) o lo que pidió */
 function tvMeson(g) {
@@ -425,6 +426,15 @@ function tvMusicaOff() { tvYTOff(); clearInterval(TVM.t); TVM.t = null; if (TVM.
 function tvMusicaBaja() { if (TVY.p && TVY.p.setVolume) { try { TVY.p.setVolume(12); setTimeout(() => { try { TVY.p && TVY.p.setVolume(60); } catch (e) {} }, 7500); } catch (e) {} } if (!TVM.g || !AC) return; const t = AC.currentTime; try { TVM.g.gain.cancelScheduledValues(t); TVM.g.gain.setValueAtTime(TVM.g.gain.value || 0.16, t); TVM.g.gain.exponentialRampToValueAtTime(0.02, t + 0.3); TVM.g.gain.setValueAtTime(0.02, t + 6); TVM.g.gain.exponentialRampToValueAtTime(0.16, t + 9); } catch (e) {} }
 const tvMesaNom = m => m > 100 ? 'Piso 2 · Mesa ' + (m - 100) : 'Mesa ' + m;
 function tvCheck(dat) {
+  /* Pedido que entra a cocina: aviso suave arriba "se está preparando" (una vez por comanda) */
+  const np = [...dat.pids].filter(id => TVPP && !TVPP.has(id) && !TVPV.has(id));
+  if (TVPP === null) dat.pids.forEach(id => TVPV.add(id));
+  TVPP = dat.pids; np.forEach(id => TVPV.add(id));
+  if (np.length) {
+    const gs = [...dat.prep, ...dat.prepSala].filter(x => x.cs.some(c => np.includes(c.id)));
+    const txt = gs.map(g => g.mesa === 0 || g.mesa >= 1000 ? tvMeson(g).big : tvMesaNom(g.mesa));
+    if (txt.length) { TVB = { hasta: Date.now() + 8000, txt: [...new Set(txt)].slice(0, 3).join(' · ') }; if (S.tvOn) { tono(880, 0, 0.5, 'sine', 0.35); tono(1175, 0.25, 0.7, 'sine', 0.3); } }
+  }
   const nuevos = [...dat.ids].filter(id => TVPREV && !TVPREV.has(id));
   TVPREV = dat.ids;
   if (!nuevos.length) return;
@@ -441,7 +451,7 @@ function tvHTML() {
   const top = `<div class="tv-top"><div class="tv-marca">${LOGO_TAZA}<b>${esc(D.name)}</b></div><div class="tv-reloj" id="tv-reloj">${reloj}</div></div>`;
   if (TVF && Date.now() < TVF.hasta) return `<div class="tv tv-flash"><div class="tv-flash-c"><div class="tv-flash-t">🔔 ${esc(TVF.tit)}</div><div class="tv-flash-n">${esc(TVF.big)}</div><div class="tv-flash-s">${esc(TVF.sub)}</div></div>${salir}</div>`;
   TVF = null;
-  const nada = !dat.meson.length && !dat.sala.length && !dat.prep.length;
+  const nada = !dat.meson.length && !dat.sala.length && !dat.prep.length && !dat.prepSala.length;
   if (nada) {
     const logo = TV_LOGO[D.id];
     if (logo) return `<div class="tv tv-logo">${top}<div class="tv-idle"><img class="tv-marca-img" src="${logo}" alt="${esc(D.name)}"></div><div class="tv-pie">Cuando tu pedido esté listo, aparecerá aquí ✨</div>${salirB}</div>`;
@@ -452,11 +462,14 @@ function tvHTML() {
   }
   const tarjM = g => { const t = tvMeson(g); return `<div class="tv-card ok"><div class="tv-n">${esc(t.big)}</div><div class="tv-s">${esc(t.sub)}</div></div>`; };
   const tarjS = g => { const gz = (g.cs.find(c => c.garzon) || {}).garzon || ''; return `<div class="tv-card sala"><div class="tv-n">${esc(tvMesaNom(g.mesa))}</div><div class="tv-s">${gz ? '🙋 ' + esc(gz) : 'Garzón disponible'}</div><div class="tv-it">${esc(g.cs.flatMap(c => c.items).map(i => i.q + '× ' + i.n).join(', '))}</div></div>`; };
-  const prep = g => { const t = tvMeson(g); return `<div class="tv-chip">⏳ ${esc(t.big)}${g.mesa >= 1000 && t.sub ? ' · ' + esc(t.sub) : ''}</div>`; };
-  return `<div class="tv">${top}<div class="tv-cols">
-    <section class="tv-col"><h2>🛍️ Retira tu pedido</h2>${dat.meson.length ? `<div class="tv-lista">${dat.meson.map(tarjM).join('')}</div>` : '<p class="tv-vacio">Nada listo por ahora</p>'}
-      ${dat.prep.length ? `<h3>Preparando</h3><div class="tv-chips">${dat.prep.slice(0, 10).map(prep).join('')}</div>` : ''}</section>
-    <section class="tv-col"><h2>🍽️ Para servir</h2>${dat.sala.length ? `<div class="tv-lista">${dat.sala.map(tarjS).join('')}</div>` : '<p class="tv-vacio">Sin platos esperando</p>'}</section>
+  const prep = g => { const t = tvMeson(g); return `<div class="tv-chip">🍳 ${esc(t.big)}${g.mesa >= 1000 && t.sub ? ' · ' + esc(t.sub) : ''}</div>`; };
+  const prepS = g => `<div class="tv-chip">🍳 ${esc(tvMesaNom(g.mesa))}</div>`;
+  const banner = TVB && Date.now() < TVB.hasta ? `<div class="tv-banner">🍳 ${esc(TVB.txt)} · tu pedido se está preparando</div>` : '';
+  return `<div class="tv">${top}${banner}<div class="tv-cols">
+    <section class="tv-col"><h2>🛍️ Mostrador</h2>${dat.meson.length ? `<h3 class="ok">✅ Listo, retíralo</h3><div class="tv-lista">${dat.meson.map(tarjM).join('')}</div>` : ''}
+      ${dat.prep.length ? `<h3>🍳 Se está preparando</h3><div class="tv-chips">${dat.prep.slice(0, 10).map(prep).join('')}</div>` : ''}${!dat.meson.length && !dat.prep.length ? '<p class="tv-vacio">Sin pedidos por ahora</p>' : ''}</section>
+    <section class="tv-col"><h2>🍽️ Mesas</h2>${dat.sala.length ? `<h3 class="ok">✅ Listo para servir</h3><div class="tv-lista">${dat.sala.map(tarjS).join('')}</div>` : ''}
+      ${dat.prepSala.length ? `<h3>🍳 Se está preparando</h3><div class="tv-chips">${dat.prepSala.slice(0, 14).map(prepS).join('')}</div>` : ''}${!dat.sala.length && !dat.prepSala.length ? '<p class="tv-vacio">Sin pedidos por ahora</p>' : ''}</section>
   </div>${salirB}</div>`;
 }
 /* Reloj, fotos y respaldo: cada 8 s cambia la foto, cada 30 s recarga los pedidos por si se cortó la conexión en vivo */
@@ -467,6 +480,7 @@ function tvTicker() {
     const r = document.getElementById('tv-reloj'); if (r) r.textContent = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
     const s = Math.floor(Date.now() / 1000);
     if (s % 30 === 0 && S.user && !document.hidden && s !== TVPOLL) { TVPOLL = s; try { await cargar(new Set(['com', 'ped', 'menu'])); } catch (e) {} render(); return; }
+    if (TVB && Date.now() >= TVB.hasta) { TVB = null; render(); return; }
     if (s % 8 === 0 || (TVF && Date.now() >= TVF.hasta)) { if (s % 8 === 0) TVSL++; render(); }
   }, 1000);
 }
