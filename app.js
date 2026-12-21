@@ -350,28 +350,64 @@ function ytParse(u) {
   v = /^[\w-]{6,20}$/.test(v) ? v : ''; l = /^[\w-]{10,64}$/.test(l) ? l : '';
   return v || l ? { v, l } : null;
 }
-/* Reproductor de YouTube (API oficial). Queda chico en una esquina: YouTube no permite reproducir escondido. */
-const TVY = { p: null, key: '', listo: false };
-function tvYT() {
+/* Reproductor de YouTube (API oficial). Queda chico en una esquina: YouTube no permite reproducir escondido.
+   Se crea UNA vez y, cuando cambian la música, se le cambia el video (loadVideoById / loadPlaylist) en vez de destruirlo:
+   el navegador de la TV box solo deja sonar un reproductor nuevo si alguien apretó un botón, así que uno recreado quedaba bloqueado.
+   Si igual queda sin sonar, aparece "Presiona OK para la música" (recrearlo dentro del OK sí está permitido).
+   Si el video no se deja poner fuera de YouTube, se salta (en listas) o vuelve el piano con un aviso. */
+const TVY = { p: null, key: '', listo: false, yt: null, t: null, malo: '', pide: false };
+function tvYTVigila() {
+  clearTimeout(TVY.t);
+  TVY.t = setTimeout(() => { if (!TVY.p || !TVY.listo) return; let st = -1; try { st = TVY.p.getPlayerState(); } catch (e) {}
+    if (st !== 1 && st !== 3 && !TVY.pide) { TVY.pide = true; render(); } }, 9000);
+}
+function tvYTCargar() {
+  const p = TVY.p, yt = TVY.yt; if (!p || !TVY.listo || !yt) return;
+  try { if (yt.l) { p.loadPlaylist({ list: yt.l, listType: 'playlist', index: 0 }); setTimeout(() => { try { p.setLoop(true); p.setShuffle(true); } catch (e) {} }, 1500); }
+    else p.loadVideoById(yt.v);
+    p.setVolume(60); p.playVideo(); } catch (e) {}
+  tvYTVigila();
+}
+function tvYTError(e) {
+  const c = e && e.data; if (![2, 5, 100, 101, 150].includes(c)) return;
+  if (TVY.yt && TVY.yt.l) { try { TVY.p.nextVideo(); } catch (x) {} return; } /* en una lista se salta ese video */
+  TVY.malo = TVY.key; tvYTOff(); TVY.pide = false;
+  toast(c === 101 || c === 150 ? 'Ese video de YouTube no deja reproducirse fuera de YouTube. Elijan otro link; mientras, suena el piano.' : 'Ese video de YouTube no está disponible. Elijan otro link; mientras, suena el piano.', 'tk-c');
+  tvMusica(); render();
+}
+function tvYT(forzar) {
   const yt = ytParse(D && D.tvMusica); const key = yt ? yt.v + '|' + yt.l : '';
-  if (!yt || !TVM.on || !S.tvOn || !esTV()) { tvYTOff(); return false; }
+  if (!yt || !TVM.on || !S.tvOn || !esTV() || (key === TVY.malo && !forzar)) { tvYTOff(); return false; }
+  if (TVY.malo && key !== TVY.malo) TVY.malo = '';
+  clearInterval(TVM.t); TVM.t = null; /* si sonaba el piano, se apaga */
+  if (forzar && TVY.p) { try { TVY.p.destroy(); } catch (e) {} TVY.p = null; TVY.listo = false; }
   let cont = document.getElementById('tv-yt');
   if (!cont) { cont = document.createElement('div'); cont.id = 'tv-yt'; cont.innerHTML = '<div id="tv-yt-p"></div>'; document.body.appendChild(cont); }
   if (TVY.p && TVY.key === key) return true;
+  TVY.key = key; TVY.yt = yt;
+  if (TVY.p) { if (TVY.listo) tvYTCargar(); return true; } /* mismo reproductor, otra música */
   const crear = () => {
-    if (TVY.p) { try { TVY.p.destroy(); } catch (e) {} TVY.p = null; }
+    if (TVY.p) return;
     if (!document.getElementById('tv-yt-p')) cont.innerHTML = '<div id="tv-yt-p"></div>';
-    TVY.key = key;
+    const y = TVY.yt; if (!y) return;
     const pv = { autoplay: 1, controls: 0, loop: 1, playsinline: 1, rel: 0, modestbranding: 1 };
-    if (yt.l) { pv.listType = 'playlist'; pv.list = yt.l; } else pv.playlist = yt.v;
-    TVY.p = new YT.Player('tv-yt-p', { width: 240, height: 135, videoId: yt.v || undefined, playerVars: pv,
-      events: { onReady: e => { try { e.target.setVolume(60); if (yt.l) e.target.setShuffle(true); e.target.playVideo(); } catch (x) {} } } });
+    if (y.l) { pv.listType = 'playlist'; pv.list = y.l; } else pv.playlist = y.v;
+    TVY.listo = false;
+    TVY.p = new YT.Player('tv-yt-p', { width: 240, height: 135, videoId: y.v || undefined, playerVars: pv,
+      events: {
+        onReady: e => { TVY.listo = true; try { e.target.setVolume(60); if (y.l) { e.target.setLoop(true); e.target.setShuffle(true); } e.target.playVideo(); } catch (x) {}
+          if (TVY.yt !== y) tvYTCargar(); else tvYTVigila(); },
+        onStateChange: e => {
+          if (e.data === 1 && TVY.pide) { TVY.pide = false; render(); }
+          if (e.data === 0 && TVY.yt && !TVY.yt.l) { try { e.target.seekTo(0); e.target.playVideo(); } catch (x) {} } /* un solo video: vuelve a empezar */
+        },
+        onError: tvYTError } });
   };
   if (window.YT && YT.Player) crear();
   else { window.onYouTubeIframeAPIReady = crear; if (!document.getElementById('yt-api')) { const sc = document.createElement('script'); sc.id = 'yt-api'; sc.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(sc); } }
   return true;
 }
-function tvYTOff() { if (TVY.p) { try { TVY.p.destroy(); } catch (e) {} TVY.p = null; } TVY.key = ''; const c = document.getElementById('tv-yt'); if (c) c.remove(); }
+function tvYTOff() { clearTimeout(TVY.t); if (TVY.p) { try { TVY.p.destroy(); } catch (e) {} TVY.p = null; } TVY.listo = false; TVY.key = ''; TVY.yt = null; if (TVY.pide) { TVY.pide = false; } const c = document.getElementById('tv-yt'); if (c) c.remove(); }
 /* Guardar la música de la tele: administradora, ingeniero y garzones (migración 049). Sin la 049, solo la administradora (update directo). */
 async function tvMusGuardar(u) {
   u = (u || '').trim();
@@ -476,7 +512,7 @@ function tvHTML() {
   const dat = tvDatos(); tvCheck(dat);
   const h = new Date(), reloj = h.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
   const salir = `<button class="tv-salir" data-act="tvsalir" aria-label="Salir de la pantalla">Salir</button>`;
-  const salirB = salir + (S.tvOn ? `<div class="tv-bts"><button class="tv-mus" data-act="tvvoz" aria-label="Anuncios con voz">🗣️ Voz: ${TVVOZ.on ? 'sí' : 'no'}</button><button class="tv-mus" data-act="tvmus" aria-label="Música de fondo">♪ Música: ${TVM.on ? 'sí' : 'no'}</button></div>` : '') + (S.tvOn ? '' : `<button class="tv-on" data-act="tvon" autofocus>🔊 Presiona OK para activar el sonido</button>`);
+  const salirB = salir + (S.tvOn ? `<div class="tv-bts"><button class="tv-mus" data-act="tvvoz" aria-label="Anuncios con voz">🗣️ Voz: ${TVVOZ.on ? 'sí' : 'no'}</button><button class="tv-mus" data-act="tvmus" aria-label="Música de fondo">♪ Música: ${TVM.on ? 'sí' : 'no'}</button></div>` : '') + (S.tvOn && TVY.pide ? `<button class="tv-on" data-act="tvytok" autofocus>🎵 Presiona OK para que suene la música</button>` : '') + (S.tvOn ? '' : `<button class="tv-on" data-act="tvon" autofocus>🔊 Presiona OK para activar el sonido</button>`);
   const top = `<div class="tv-top"><div class="tv-marca">${LOGO_TAZA}<b>${esc(D.name)}</b></div><div class="tv-reloj" id="tv-reloj">${reloj}</div></div>`;
   const F = TVCUR && TVCUR.tipo === 'listo' ? TVCUR : null;
   if (F) return `<div class="tv tv-flash"><div class="tv-flash-c"><div class="tv-flash-t">🔔 ${esc(F.tit)}</div><div class="tv-flash-n">${esc(F.big)}</div><div class="tv-flash-s">${esc(F.sub)}</div></div>${salir}${TVQ.length ? `<div class="tv-cola">+${TVQ.length} más</div>` : ''}</div>`;
@@ -583,7 +619,7 @@ async function cargar(parcial) {
   D.qrc = D.qrOk && !!loc.data.qr_confirmar;
   D.qrsa = !!loc.data.qr_solo_avisos;
   D.tvMusOk = 'tv_musica' in loc.data; D.tvMusica = loc.data.tv_musica || ''; D.tvMusicaPor = loc.data.tv_musica_por || '';
-  if (esTV() && S.tvOn && TVM.on && (TVY.key || ytParse(D.tvMusica))) { if (ytParse(D.tvMusica)) { clearInterval(TVM.t); TVM.t = null; } setTimeout(tvMusica, 0); }
+  if (esTV() && S.tvOn && TVM.on && (TVY.key || TVY.malo || ytParse(D.tvMusica))) setTimeout(tvMusica, 0);
   D.qrPend = D.qrOk ? (qrp.data || []).map(r => ({ id: r.id, mesa: r.mesa, gz: r.garzon || '', items: r.items || [], nota: r.nota || '', t: +new Date(r.created_at) })) : [];
   D.qrAv = D.qrOk ? (qra.data || []).map(r => ({ id: r.id, mesa: r.mesa, tipo: r.tipo, gz: r.garzon || '', t: +new Date(r.created_at) })) : [];
   D.insumos.sort(porNombre); D.provs.sort(porNombre); /* inventario de producción y proveedores siempre de la A a la Z */
@@ -2337,6 +2373,7 @@ document.addEventListener('click', async e => {
     if (a === 'tvmuscerrar') { S.tvMusAbrir = false; delete S.f['tvmus-g']; render(); return; }
     if ((a === 'tvmusgg' || a === 'tvmusgq') && puedeMusica()) { if (await tvMusGuardar(a === 'tvmusgq' ? '' : ($('#tvmus-g') || {}).value)) S.tvMusAbrir = false; render(); return; }
     if (a === 'tvmus') { TVM.on = !TVM.on; try { localStorage.setItem('pr-tv-mus', TVM.on ? 'si' : 'no'); } catch (x) {} if (TVM.on) tvMusica(); else tvMusicaOff(); render(); return; }
+    if (a === 'tvytok') { TVY.pide = false; tvYT(true); render(); return; }
     if (a === 'tvon') { S.tvOn = true; ctx(); if (TVM.on) setTimeout(tvMusica, 2500); try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen(); } catch (x) {} pantalla(); tvSonar(); render(); return; }
     if (a === 'tvsalir') { if (!pideOk('¿Salir de la pantalla de pedidos? La tele dejará de mostrar los pedidos listos.')) return; salirTV(); S.tvNo = true; render(); return; }
     if (a === 'qback') { S.qk = null; S.pinErr = ''; render(); return; }

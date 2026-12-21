@@ -1404,6 +1404,31 @@ def TV5(pg):
 db5=tv_db(); db5['resto_locales'][0]['tv_musica']='https://www.youtube.com/watch?v=jfKfPfyJRdk'
 e=run({'email':'dueno@sp.cl','role':'','db':db5},TV5,LS_TV); print('ERR TV5',[x for x in e if 'youtube' not in x.lower() and 'ERR_' not in x])
 
+# Reproductor de YouTube simulado: cuenta cuántos reproductores se crean y qué videos se cargan
+YT_FAKE="""window.__YTN=0;window.__YTL=[];window.YT={Player:function(id,o){window.__YTN++;var me=this;me.st=-1;me.o=o;
+ me.loadVideoById=function(v){window.__YTL.push('v:'+v);me.st=1;};me.loadPlaylist=function(x){window.__YTL.push('l:'+x.list);me.st=1;};
+ me.setVolume=function(){};me.setLoop=function(){};me.setShuffle=function(){};me.playVideo=function(){};me.seekTo=function(){};me.nextVideo=function(){window.__YTL.push('next');};
+ me.getPlayerState=function(){return me.st;};me.destroy=function(){};window.__YTP=me;setTimeout(function(){o.events.onReady({target:me});},50);}};"""
+def TV5b(pg):
+    pg.click('[data-act="tvon"]'); pg.wait_for_timeout(3000)
+    check('TV5b: se crea un reproductor de YouTube', pg.evaluate("window.__YTN")==1)
+    pg.evaluate("window.__DB.resto_locales[0].tv_musica='https://youtu.be/AAAAAAAAAAA'"); pg.evaluate("cargar()"); pg.wait_for_timeout(500)
+    check('TV5b: al cambiar la música se reutiliza el mismo reproductor (no queda bloqueado)', pg.evaluate("window.__YTN")==1 and 'v:AAAAAAAAAAA' in pg.evaluate("window.__YTL"))
+    pg.evaluate("window.__DB.resto_locales[0].tv_musica='https://youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG'"); pg.evaluate("cargar()"); pg.wait_for_timeout(500)
+    check('TV5b: también cambia a una lista sin crear otro reproductor', pg.evaluate("window.__YTN")==1 and any(x.startswith('l:PLx0') for x in pg.evaluate("window.__YTL")))
+    pg.evaluate("window.__DB.resto_locales[0].tv_musica='https://youtu.be/BBBBBBBBBBB'"); pg.evaluate("cargar()"); pg.wait_for_timeout(300)
+    pg.evaluate("window.__YTP.o.events.onError({data:150})"); pg.wait_for_timeout(300)
+    check('TV5b: un video que no se deja poner fuera de YouTube vuelve al piano', pg.locator('#tv-yt').count()==0 and pg.evaluate("!!TVM.t"))
+    pg.evaluate("cargar()"); pg.wait_for_timeout(300)
+    check('TV5b: no reintenta el video malo cada vez que recarga los datos', pg.locator('#tv-yt').count()==0)
+    pg.evaluate("window.__DB.resto_locales[0].tv_musica='https://youtu.be/CCCCCCCCCCC'"); pg.evaluate("cargar()"); pg.wait_for_timeout(400)
+    check('TV5b: con un link nuevo vuelve YouTube', pg.locator('#tv-yt').count()==1 and not pg.evaluate("!!TVM.t"))
+    pg.evaluate("window.__YTP.st=2; TVY.pide=true; render()"); pg.wait_for_timeout(200)
+    check('TV5b: si quedó sin sonar aparece "Presiona OK para que suene la música"', pg.locator('[data-act="tvytok"]').count()==1)
+    n=pg.evaluate("window.__YTN"); pg.click('[data-act="tvytok"]'); pg.wait_for_timeout(300)
+    check('TV5b: el OK vuelve a crear el reproductor y quita el aviso', pg.evaluate("window.__YTN")==n+1 and pg.locator('[data-act="tvytok"]').count()==0)
+e=run({'email':'dueno@sp.cl','role':'','db':db5},TV5b,(LS_TV or '')+';'+YT_FAKE); print('ERR TV5b',[x for x in e if 'youtube' not in x.lower() and 'ERR_' not in x])
+
 LS_ANA_TV=None
 def TV6(pg):
     t=pg.inner_text('#app')
