@@ -814,22 +814,28 @@ function mesasHTML() {
     return `<button class="mesa ${lis ? 'lis' : a.length ? 'ocu' : ''}" ${rv ? 'style="border-color:var(--brand);background:var(--soft)"' : ''} data-act="mesa" data-n="${n}"><b>${n > 100 ? n - 100 : n}</b>
       <span>${qaIc(n)}${lis ? 'Pedido listo' : a.length ? (cuentaPedida(n) ? '🧾 Cuenta pedida · ' : 'Ocupada · ') + money(totalMesa(n)) + (a.find(c => c.garzon) ? '<br><b>' + esc(a.find(c => c.garzon).garzon) + '</b>' : '') : rv ? 'Reservada ' + esc(rv.hora) + ' · ' + esc(rv.nombre) : 'Libre'}</span></button>`;
   };
-  for (let n = 1; n <= l.mesas; n++) g += tarjeta(n);
-  for (let k = 1; k <= l.mesas2; k++) g2 += tarjeta(100 + k);
+  const est = n => { const a = abiertas(n); return a.some(c => c.estado === 'listo') ? 'listas' : a.length ? 'ocupadas' : 'libres'; };
+  const FM = [['', 'Todas'], ['ocupadas', 'Ocupadas'], ['listas', 'Listas'], ['libres', 'Libres']], qm = norm(S.f['q-mesa']);
+  const cumple = (n, f) => !f || est(n) === f || (f === 'ocupadas' && est(n) === 'listas');
+  const vis = n => cumple(n, S.mf) && (!qm || (/^\d+$/.test(qm) ? String(n > 100 ? n - 100 : n).startsWith(qm) : norm(duenoMesa(n)).includes(qm)));
+  for (let n = 1; n <= l.mesas; n++) if (vis(n)) g += tarjeta(n);
+  for (let k = 1; k <= l.mesas2; k++) if (vis(100 + k)) g2 += tarjeta(100 + k);
+  const barra = `<div class="fijo mbar">${buscaHTML('q-mesa', 'Buscar mesa por número o garzón…')}<div class="chips" role="group" aria-label="Filtrar mesas">${FM.map(([k, n]) => `<button class="chip${(S.mf || '') === k ? ' on' : ''}" data-act="mfil" data-v="${k}" aria-pressed="${(S.mf || '') === k}">${n} <i>${mesasLista().filter(x => cumple(x, k)).length}</i></button>`).join('')}</div></div>`;
+  const nada = '<p class="mut">Ninguna mesa coincide.</p>';
   if (S.mos) return mostradorHTML();
   const fnp = S.np ? `<div style="display:grid;gap:8px;margin-top:10px"><b>${S.np.tipo === 'delivery' ? 'Nuevo delivery' : 'Nuevo pedido para llevar'}</b>
     <input id="np-c" data-keep placeholder="Nombre del cliente" value="${fv('np-c')}">
     <input id="np-t" data-keep type="tel" inputmode="tel" placeholder="Teléfono" value="${fv('np-t')}">
     ${S.np.tipo === 'delivery' ? `<input id="np-d" data-keep placeholder="Dirección de entrega" value="${fv('np-d')}">` : ''}
     <div style="display:flex;gap:8px"><button class="btn" data-act="crearped">Crear y tomar pedido</button><button class="btn-line" data-act="cancelnp">Cancelar</button></div></div>` : '';
-  const cartaPed = `<div class="card" style="margin-bottom:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="flex:1">Mostrador, para llevar y delivery</b>${puedeCobrar() ? '<button class="btn-ok" data-act="mostrador">+ Venta mostrador</button>' : '<span class="mut">Mostrador: solo con autorización</span>'}<button class="btn" data-act="nuevoped" data-t="llevar">+ Para llevar</button><button class="btn" data-act="nuevoped" data-t="delivery">+ Delivery</button></div>${fnp}
+  const cartaPed = `<div class="card" style="margin-bottom:12px"><div class="venta-r"><b>Mostrador, para llevar y delivery</b>${puedeCobrar() ? '<button class="btn-ok" data-act="mostrador">+ Venta mostrador</button>' : '<span class="mut">Mostrador: solo con autorización</span>'}<button class="btn" data-act="nuevoped" data-t="llevar">+ Para llevar</button><button class="btn" data-act="nuevoped" data-t="delivery">+ Delivery</button></div>${fnp}
     ${(l.pedidos || []).map(p => { const a = abiertas(p.num), lis = a.some(c => c.estado === 'listo'); return `<div class="row"><div>${p.tipo === 'delivery' ? '🛵' : '🥡'} <b>#${p.num - 1000}</b> ${esc(p.cliente || '')}<div class="mut">${a.length ? (lis ? 'Listo · ' : 'En preparación · ') + money(totalMesa(p.num)) : 'Sin pedido enviado'}${p.direccion ? ' · ' + esc(p.direccion) : ''}</div></div><button class="${lis ? 'btn-ok' : 'btn-line'}" data-act="mesa" data-n="${p.num}">Abrir</button></div>`; }).join('')}</div>`;
   const ocup = []; for (let n = 1; n <= l.mesas; n++) ocup.push(n); for (let k = 1; k <= l.mesas2; k++) ocup.push(100 + k);
   const oc = ocup.filter(n => abiertas(n).length), enMesas = oc.reduce((a, n) => a + totalMesa(n), 0);
   const resumen = `<p class="mut" style="margin-bottom:10px"><b>${oc.length}</b> de ${ocup.length} mesas ocupadas · por cobrar en mesas <b>${money(enMesas)}</b></p>`;
   const pedidas = ocup.filter(n => abiertas(n).length && cuentaPedida(n));
   const avisoCuentas = puedeCobrarMesa() && pedidas.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--brand)"><b>🧾 Cuentas por cobrar en caja</b>${pedidas.map(n => `<div class="row"><div><b>${nm(n)}</b> · ${esc(duenoMesa(n) || 'sin garzón')} · ${money(totalMesa(n))}<div class="mut">${esc(ppTexto(ppDe(n)))}</div></div><button class="btn-ok" data-act="cobrarmesa" data-n="${n}" ${cajaAbierta() ? '' : 'disabled'}>Cobrar</button></div>`).join('')}${cajaAbierta() ? '' : '<p class="mut" style="margin-top:6px">Abre la caja para poder cobrar.</p>'}</div>` : '';
-  return `<h2>Mesas</h2>${tvMusGarzonHTML()}${resumen}${avisoCuentas}${pushCardHTML()}${anuPendientesHTML()}${qrPanelHTML()}${avisoListos}${cartaPed}${l.mesas2 ? '<div class="piso">Piso 1</div>' : ''}<div class="grid">${g}</div>${l.mesas2 ? `<div class="piso">Piso 2</div><div class="grid">${g2}</div>` : ''}<p class="mut" style="margin-top:14px">Toca una mesa para tomar un pedido. Verde = pedido listo para llevar.</p>`;
+  return `<h2>Mesas</h2>${tvMusGarzonHTML()}${resumen}${avisoCuentas}${pushCardHTML()}${anuPendientesHTML()}${qrPanelHTML()}${avisoListos}${cartaPed}${barra}${!g && !g2 ? nada : ''}${l.mesas2 && g ? '<div class="piso">Piso 1</div>' : ''}<div class="grid gmesas">${g}</div>${g2 ? `<div class="piso">Piso 2</div><div class="grid gmesas">${g2}</div>` : ''}<p class="mut" style="margin-top:14px">Toca una mesa para tomar un pedido. Verde = pedido listo para llevar.</p>`;
 }
 const mesasAbiertas = () => [...new Set(L().comandas.filter(c => !c.cerrada && c.mesa > 0).map(c => c.mesa))].sort((a, b) => a - b);
 function porCobrarHTML() {
@@ -840,7 +846,12 @@ const norm = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u030
 /* Lupita de búsqueda rápida para las listas de inventario y carta: filtra mientras se escribe, sin tildes ni mayúsculas. */
 const buscaHTML = (id, ph) => `<input id="${id}" data-keep type="search" autocomplete="off" placeholder="🔍 ${ph}" style="width:100%;margin:0 0 8px" value="${fv(id)}">`;
 const filtra = (arr, id) => { const q = norm(S.f[id]); if (!q) return arr; const ws = q.split(/\s+/); return arr.filter(i => { const t = norm(i.n + ' ' + (i.c || '')); return ws.every(w => t.includes(w)); }); };
-const BUSQ = ['q-inv', 'q-carta', 'q-prod'];
+const BUSQ = ['q-inv', 'q-carta', 'q-prod', 'q-mesa'];
+/* Botones de categoría para llegar rápido a un producto; se deslizan hacia el lado. S.cat = '' muestra todas. */
+const catsDe = menu => [...new Set(menu.map(i => i.c))];
+const enCat = menu => { const c = catsDe(menu).includes(S.cat) ? S.cat : ''; return i => !c || i.c === c; };
+const catBar = menu => { const cs = catsDe(menu); if (cs.length < 2) return ''; const act = cs.includes(S.cat) ? S.cat : ''; return `<div class="chips" role="group" aria-label="Categorías">${['', ...cs].map(c => `<button class="chip${act === c ? ' on' : ''}" data-act="catsel" data-v="${esc(c)}" aria-pressed="${act === c}">${c ? esc(c) : 'Todo'}</button>`).join('')}</div>`; };
+const irPedido = (sel, sub) => sel.length ? `<button class="irped" data-act="irped">Ver pedido · ${sel.reduce((a, i) => a + S.cart[i.id], 0)} producto${sel.reduce((a, i) => a + S.cart[i.id], 0) === 1 ? '' : 's'} · ${money(sub)}</button>` : '';
 function busMos() {
   const q = norm(S.f['bus-mos']); if (!q) return [];
   const ws = q.split(/\s+/);
@@ -855,11 +866,11 @@ function addMos(id) {
   delete S.f['bq-' + id]; delete S.f['bus-mos'];
 }
 function buscadorHTML() {
-  return `<input id="bus-mos" data-keep autocomplete="off" placeholder="🔍 Buscar producto: escribe el inicio (ej. tor, ca…) y Enter agrega el primero" style="width:100%;margin:0 0 8px" value="${fv('bus-mos')}">
+  return `<input id="bus-mos" data-keep autocomplete="off" placeholder="🔍 Buscar producto (ej. tor, ca…)" title="Escribe el inicio y Enter agrega el primero" style="width:100%;margin:0 0 8px" value="${fv('bus-mos')}">
     ${S.f['bus-mos'] ? `<div style="border:2px solid var(--warn);border-radius:10px;padding:4px 10px;margin-bottom:10px">${busMos().map(i => `<div class="row"><div>${esc(i.n)}<div class="mut">${esc(i.c)} · ${money(i.p)}${i.s != null ? (i.s <= 0 ? ' · <b style="color:var(--bad)">Sin stock</b>' : ' · quedan ' + i.s) : ''}</div></div><div style="display:flex;gap:6px;align-items:center"><input id="bq-${i.id}" data-keep type="number" inputmode="numeric" min="1" title="Cantidad" aria-label="Cantidad" style="width:64px;text-align:center" value="${S.f['bq-' + i.id] === undefined ? 1 : fv('bq-' + i.id)}"><button class="btn-ok" data-act="mosadd" data-id="${i.id}" ${i.s != null && (S.cart[i.id] || 0) >= i.s ? 'disabled style="opacity:.4"' : ''}>+ Agregar</button></div></div>`).join('') || '<p class="mut" style="margin:8px 0">Sin resultados.</p>'}</div>` : ''}`;
 }
 function mostradorHTML() {
-  const l = L(), cats = [...new Set(l.menu.filter(i => i.on).map(i => i.c))];
+  const l = L(), disp = l.menu.filter(i => i.on), cats = catsDe(disp.filter(enCat(disp)));
   const carta = cats.map(c => `<div class="cat">${esc(c)}</div>` + l.menu.filter(i => i.on && i.c === c).map(i => `
     <div class="row"><div>${esc(i.n)}<div class="mut">${money(i.p)}${i.s != null ? (i.s <= 0 ? ' · <b style="color:var(--bad)">Sin stock</b>' : ' · quedan ' + i.s) : ''}</div></div>
     <div class="q"><button data-act="dec" data-id="${i.id}">−</button><span>${S.cart[i.id] || 0}</span><button data-act="inc" data-id="${i.id}" ${i.s != null && (S.cart[i.id] || 0) >= i.s ? 'disabled style="opacity:.4"' : ''}>+</button></div></div>`).join('')).join('');
@@ -867,9 +878,9 @@ function mostradorHTML() {
   return `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><button class="btn-line" data-act="mosvolver">← Mesas</button><h2 style="margin:0">Venta mostrador</h2></div>${porCobrarHTML()}
   <div class="cols"><div class="card"><b>Productos</b>
     <input id="scan-mos" data-keep autocomplete="off" placeholder="Escanear código de barras…" style="width:100%;margin:8px 0" value="${fv('scan-mos')}">
-    ${buscadorHTML()}
-    ${carta || '<p class="mut">La carta está vacía.</p>'}</div>
-  <div><div class="card"><b>Venta</b>${sel.map(i => `<div class="row"><span>${S.cart[i.id]}× ${esc(i.n)}</span><b>${money(i.p * S.cart[i.id])}</b></div>`).join('') || '<p class="mut" style="margin:8px 0">Agrega productos.</p>'}
+    <div class="fijo">${buscadorHTML()}${catBar(disp)}</div>
+    ${carta || '<p class="mut">La carta está vacía.</p>'}${irPedido(sel, sub)}</div>
+  <div><div class="card" id="ped-nuevo"><b>Venta</b>${sel.map(i => `<div class="row"><span>${S.cart[i.id]}× ${esc(i.n)}</span><b>${money(i.p * S.cart[i.id])}</b></div>`).join('') || '<p class="mut" style="margin:8px 0">Agrega productos.</p>'}
     ${sub > 0 ? `<input id="nota" placeholder="Observación para cocina (sin mayonesa, sin cebolla, etc.)" value="${esc(S.note)}" style="margin-top:8px">${chipsOpc(sel)}` : ''}
     ${sub > 0 ? camposPago(sub) : ''}
     ${!cajaAbierta() ? '<p class="mut" style="margin-top:8px;color:var(--bad)">La caja está cerrada. La administradora debe abrirla para cobrar.</p>' : ''}
@@ -1077,7 +1088,7 @@ function anuPendientesHTML() {
 }
 function mesaDetalle() {
   const l = L(), n = S.mesa;
-  const cats = [...new Set(l.menu.filter(i => i.on).map(i => i.c))];
+  const disp = l.menu.filter(i => i.on), cats = catsDe(disp.filter(enCat(disp)));
   const carta = cats.map(c => `<div class="cat">${esc(c)}</div>` + l.menu.filter(i => i.on && i.c === c).map(i => `
     <div class="row"><div>${esc(i.n)}<div class="mut">${money(i.p)}${i.s != null ? (i.s <= 0 ? ' · <b style="color:var(--bad)">Sin stock</b>' : ' · quedan ' + i.s) : ''}</div></div>
     <div class="q"><button data-act="dec" data-id="${i.id}">−</button><span>${S.cart[i.id] || 0}</span><button data-act="inc" data-id="${i.id}" ${i.s != null && (S.cart[i.id] || 0) >= i.s ? 'disabled style="opacity:.4"' : ''}>+</button></div></div>`).join('')).join('');
@@ -1104,8 +1115,8 @@ function mesaDetalle() {
   const pedidaInfo = cuentaPedida(n) ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--brand)">🧾 <b>${soloPideCuenta() ? 'Cuenta pedida: la caja la cobrará' : 'El garzón pidió la cuenta de esta mesa'}</b></div>` : '';
   const sinCaja = !puedeCobrarMesa() ? '<p class="mut" style="margin-top:8px;color:var(--bad)">Esta cuenta se cobra en la caja.</p>' : !cajaAbierta() ? '<p class="mut" style="margin-top:8px;color:var(--bad)">La caja está cerrada. La administradora debe abrir la caja para poder cobrar.</p>' : '';
   return `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><button class="btn-line" data-act="volver">← Mesas</button><h2 style="margin:0">${nm(n)}</h2></div>${pinfo}${rinfo}${pedidaInfo}
-  <div class="cols"><div class="card"><b>Carta</b>${buscadorHTML()}${carta || '<p class="mut">La carta está vacía. Agrega platos en "Carta y mesas".</p>'}</div>
-  <div><div class="card"><b>Nuevo pedido</b>
+  <div class="cols"><div class="card"><b>Carta</b><div class="fijo">${buscadorHTML()}${catBar(disp)}</div>${carta || '<p class="mut">La carta está vacía. Agrega platos en "Carta y mesas".</p>'}${irPedido(sel, subt)}</div>
+  <div><div class="card" id="ped-nuevo"><b>Nuevo pedido</b>
     ${garzSel(n)}
     ${sel.map(i => `<div class="row"><span>${S.cart[i.id]}× ${esc(i.n)}</span><b>${money(i.p * S.cart[i.id])}</b></div>`).join('') || '<p class="mut" style="margin:8px 0">Agrega platos desde la carta.</p>'}
     <input id="nota" placeholder="Nota (sin cebolla, sin azúcar, etc.)" value="${esc(S.note)}" style="margin-top:8px">${chipsOpc(sel)}
@@ -1213,7 +1224,7 @@ function asisHTML() {
   <div class="card"><div class="mut">Hola, ${esc(x.nombre)}</div>
     <div style="font-size:1.15rem;margin:6px 0"><b>Hoy:</b> ${x.ausencia ? esc(x.ausencia) : tTxt(x.hoy)}</div>
     ${x.marcas.length ? `<div class="mut">${x.marcas.map(m => (m.tipo === 'entrada' ? 'Entrada ' : 'Salida ') + hm(m.ts)).join(' · ')}</div>` : '<div class="mut">Aún no marcas hoy.</div>'}
-    ${x.geo ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+    ${x.geo ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px">
       <button class="btn" style="padding:16px;font-size:1.05rem${dentro ? ';opacity:.55' : ''}" data-act="asis-marcar" data-t="entrada" ${S.asisBusy ? 'disabled' : ''}>🟢 Marcar entrada</button>
       <button class="btn" style="padding:16px;font-size:1.05rem${!dentro ? ';opacity:.55' : ''}" data-act="asis-marcar" data-t="salida" ${S.asisBusy ? 'disabled' : ''}>🔴 Marcar salida</button></div>
       <p class="mut" style="margin:8px 0 0">${S.asisBusy ? '📍 Buscando tu ubicación…' : `Debes estar en el local (radio ${x.radio || 100} m) y con la ubicación del celular activada.`}</p>`
@@ -1246,7 +1257,7 @@ function garzHTML() {
   const r = resumenGarz(S.rp), tp = r.reduce((a, x) => a + x.prop, 0), tv = r.reduce((a, x) => a + x.venta, 0), tm = r.reduce((a, x) => a + x.mano, 0), tpg = r.reduce((a, x) => a + x.pagar, 0), tt = r.reduce((a, x) => a + x.tarj, 0), tc = r.reduce((a, x) => a + x.caja, 0);
   return `<h2>Garzones · ventas y propinas</h2>
   ${rrhhCard()}
-  <div class="card" style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+  <div class="card" style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px">
     <label class="mut">Desde<input id="rpd" type="date" value="${S.rpd}"></label><label class="mut">Hasta<input id="rph" type="date" value="${S.rph}"></label></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="rpver">Ver</button><button class="btn-line" data-act="rphoy">Hoy</button><button class="btn-line" data-act="rpsem">Últimos 7 días</button><button class="btn-line" data-act="rpmes">Este mes</button><button class="btn-ok" data-act="rpcsv">Descargar Excel (CSV)</button></div></div>
   ${L().adminPin ? `<div class="card" style="margin-top:12px"><b>PIN de los garzones</b><p class="mut">PIN de cada garzón (vacío = entra sin PIN). Todos los garzones cobran sus mesas. "Cobra mostrador" además le permite vender por mostrador y usar la pestaña Caja; para autorizarlo necesita PIN.</p>${L().garzones.map(g => `<div class="row"><div>${esc(g.n)}<div class="mut">${g.pin ? 'con PIN' : 'sin PIN'} · ${g.pin && g.cj ? '<b style="color:var(--ok)">cobra mostrador</b>' : 'solo mesas'}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><input id="gp-${g.id}" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="width:90px"><button class="btn-line" data-act="setgpin" data-id="${g.id}">Guardar PIN</button><button class="${g.pin && g.cj ? 'btn-bad' : 'btn-ok'}" data-act="gcaja" data-id="${g.id}">${g.pin && g.cj ? 'Quitar mostrador' : 'Autorizar mostrador'}</button></div></div>`).join('') || ''}</div>` : '<div class="card" style="margin-top:12px"><b>PIN de los garzones</b><p class="mut">Primero crea el PIN de la administradora en "Carta y mesas" para poder asignar PIN a los garzones.</p></div>'}
@@ -1311,7 +1322,7 @@ function comsHTML() {
   const fil = cmFiltradas(), sel = S.f.cmg || '';
   const estPill = c => `<span class="pill">${c.est === 'cafeteria' ? 'Cafetería' : 'Cocina'}</span> <span class="pill">${esc(c.estado || '')}</span>${c.cerrada ? ' <span class="pill" style="background:#dcfce7;color:var(--ok)">cobrada</span>' : ''}`;
   return `<h2>Comandas enviadas por garzón</h2>
-  <div class="card" style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+  <div class="card" style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px">
     <label class="mut">Desde<input id="cmd" type="date" value="${S.cmd}"></label><label class="mut">Hasta<input id="cmh" type="date" value="${S.cmh}"></label></div>
     <label class="mut">Garzón<select id="cmg" data-keep><option value="">Todos</option>${garz.map(g => `<option ${g === sel ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="cmver">Ver</button><button class="btn-line" data-act="cmhoy">Hoy</button><button class="btn-line" data-act="cmsem">Últimos 7 días</button><button class="btn-line" data-act="cmmes">Este mes</button><button class="btn-ok" data-act="cmcsv">Descargar Excel (CSV)</button></div></div>
@@ -1811,7 +1822,7 @@ function invHTML() {
   const borrarBtn = i => esAdm() ? `<button class="btn-bad" data-act="invdel" data-id="${i.id}" title="Borrar el producto de la carta y del inventario">🗑 Borrar</button>` : '';
   const repCard = reps.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--bad)"><b>Productos repetidos (${reps.length})</b><p class="mut" style="margin:2px 0 6px">Estos productos están ingresados más de una vez con el mismo nombre. Deja uno solo y borra los demás con "🗑 Borrar".</p>${reps.map(g => `<div style="border-top:1px solid var(--line);padding-top:6px;margin-top:6px"><b>${esc(g[0].n)}</b>${g.map(i => `<div class="row"><div class="mut">${esc(i.c)} · ${money(i.p)} · ${i.s == null ? 'sin control de stock' : 'stock ' + i.s}${i.on ? '' : ' · agotado'} · ${i.e === 'cafeteria' ? 'Cafetería' : 'Cocina'}${i.cb ? ' · código ' + esc(i.cb) : ''}</div>${borrarBtn(i)}</div>`).join('')}</div>`).join('')}</div>` : '';
   const repIds = new Set(reps.flat().map(i => i.id));
-  return `<h2>Inventario</h2>${buscaHTML('q-inv', 'Buscar producto en el inventario…')}${repCard}${bajosF.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--warn)"><b>Stock bajo o agotado</b><p class="mut" style="margin:2px 0 4px">Escribe la cantidad que ingresa y toca "+ Entrada" para sumarla al stock.</p>${bajosF.map(i => `<div class="row"><div>${esc(i.n)}<div class="mut">Stock <b style="color:var(--bad)">${i.s}</b>${i.sm ? ' · mínimo ' + i.sm : ''}</div></div><div style="display:flex;gap:6px;align-items:center"><input id="sqb-${i.id}" data-keep type="number" inputmode="numeric" min="1" placeholder="Cant." aria-label="Cantidad que ingresa" style="width:80px" value="${fv('sqb-' + i.id)}"><button class="btn-ok" data-act="sk_add" data-src="sqb" data-id="${i.id}">+ Entrada</button></div></div>`).join('')}</div>` : ''}
+  return `<h2>Inventario</h2><div class="fijo">${buscaHTML('q-inv', 'Buscar producto en el inventario…')}</div>${repCard}${bajosF.length ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--warn)"><b>Stock bajo o agotado</b><p class="mut" style="margin:2px 0 4px">Escribe la cantidad que ingresa y toca "+ Entrada" para sumarla al stock.</p>${bajosF.map(i => `<div class="row"><div>${esc(i.n)}<div class="mut">Stock <b style="color:var(--bad)">${i.s}</b>${i.sm ? ' · mínimo ' + i.sm : ''}</div></div><div style="display:flex;gap:6px;align-items:center"><input id="sqb-${i.id}" data-keep type="number" inputmode="numeric" min="1" placeholder="Cant." aria-label="Cantidad que ingresa" style="width:80px" value="${fv('sqb-' + i.id)}"><button class="btn-ok" data-act="sk_add" data-src="sqb" data-id="${i.id}">+ Entrada</button></div></div>`).join('')}</div>` : ''}
   <div class="card" style="margin-bottom:12px;display:grid;gap:8px"><b>Ingreso por código de barras</b>
     <p class="mut">Haz clic en el campo y escanea cada producto: se suma a su stock. Si el código no existe, te pide crear el producto. Cambia la cantidad para ingresar de a varias unidades.</p>
     <div style="display:flex;gap:8px"><input id="scan-inv" autocomplete="off" placeholder="Escanear código de barras…" style="flex:1"><input id="scan-q" data-keep type="number" inputmode="numeric" min="1" placeholder="Cant." style="width:80px" value="${S.f['scan-q'] === undefined ? 1 : fv('scan-q')}"></div></div>
@@ -1948,8 +1959,8 @@ function cajaHTML() {
 function cartaHTML() {
   const l = L();
   return `<h2>Carta y mesas</h2><div class="cols"><div class="card"><b>Platos</b>
-    ${buscaHTML('q-carta', 'Buscar plato o producto de la carta…')}${filtra(l.menu, 'q-carta').map(i =>`<div class="row ${i.on ? '' : 'off'}"><div style="display:flex;gap:10px;align-items:center">${i.f ? `<img src="${esc(i.f)}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex-shrink:0">` : ''}<div>${esc(i.n)}<div class="mut">${esc(i.c)} · ${money(i.p)} · se prepara en ${i.e === 'cafeteria' ? 'cafetería' : 'cocina'}${i.cb ? ' · código ' + esc(i.cb) : ''}</div></div></div>
-      <div style="display:flex;gap:6px"><button class="btn-line" data-act="est" data-id="${i.id}">${i.e === 'cafeteria' ? '☕ Cafetería' : 'Cocina'}</button>${esIng() ? `<label class="btn-line" style="cursor:pointer;display:inline-flex;align-items:center" title="Foto de referencia para el cliente (pedido por QR)">📷 ${i.f ? 'Cambiar foto' : 'Foto'}<input type="file" accept="image/*" hidden data-foto="${i.id}"></label>${i.f ? `<button class="btn-line" data-act="fotoquitar" data-id="${i.id}">Quitar foto</button>` : ''}` : ''}<button class="btn-line" data-act="opcedit" data-id="${i.id}" title="Opciones rápidas para la comanda">Opciones${i.o ? ' ✓' : ''}</button><button class="btn-line" data-act="toggle" data-id="${i.id}">${i.on ? 'Disponible' : 'Agotado'}</button><button class="btn-bad" data-act="del" data-id="${i.id}">Quitar</button></div></div>`).join('') || '<p class="mut">Sin platos.</p>'}</div>
+    <div class="fijo">${buscaHTML('q-carta', 'Buscar plato o producto de la carta…')}${catBar(l.menu)}</div>${filtra(l.menu.filter(enCat(l.menu)), 'q-carta').map(i =>`<div class="row plato ${i.on ? '' : 'off'}"><div class="plato-n">${i.f ? `<img src="${esc(i.f)}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex-shrink:0">` : ''}<div>${esc(i.n)}<div class="mut">${esc(i.c)} · ${money(i.p)} · se prepara en ${i.e === 'cafeteria' ? 'cafetería' : 'cocina'}${i.cb ? ' · código ' + esc(i.cb) : ''}</div></div></div>
+      <div class="plato-b"><button class="btn-line" data-act="est" data-id="${i.id}">${i.e === 'cafeteria' ? '☕ Cafetería' : 'Cocina'}</button>${esIng() ? `<label class="btn-line plato-f" title="Foto de referencia para el cliente (pedido por QR)">📷 ${i.f ? 'Cambiar foto' : 'Foto'}<input type="file" accept="image/*" hidden data-foto="${i.id}"></label>${i.f ? `<button class="btn-line" data-act="fotoquitar" data-id="${i.id}">Quitar foto</button>` : ''}` : ''}<button class="btn-line" data-act="opcedit" data-id="${i.id}" title="Opciones rápidas para la comanda">Opciones${i.o ? ' ✓' : ''}</button><button class="btn-line" data-act="toggle" data-id="${i.id}">${i.on ? 'Disponible' : 'Agotado'}</button><button class="btn-bad" data-act="del" data-id="${i.id}">Quitar</button></div></div>`).join('') || '<p class="mut">Sin platos.</p>'}</div>
   <div>${esIng() ? tramosCardHTML() : ''}<div class="card" style="display:grid;gap:8px"><b>Agregar plato</b><p class="mut" style="margin:0">Aquí solo se agregan productos para la venta. Lo que compras para producirlos (mermeladas, tarros de duraznos, cremas…) va en la pestaña Inventario de producción.</p>
     <input id="an" placeholder="Nombre"><input id="ac" placeholder="Categoría (Café, Platos…)" list="cl"><datalist id="cl">${[...new Set(l.menu.map(i => i.c))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <input id="ap" type="number" inputmode="numeric" placeholder="Precio">
@@ -2013,10 +2024,23 @@ function adminLocalesHTML() {
       <div class="hint">El dueño recibe un correo desde Protech con un enlace para crear su clave. Si el correo ya tiene cuenta (por ejemplo del POS), solo se asigna al local.</div></div>
     ${v.cargado ? lista || '<p class="mut">Aún no hay locales.</p>' : '<p class="mut">Cargando locales…</p>'}`;
 }
+/* En celular solo se desplaza #app: así el menú de abajo y el encabezado no se mueven (iPhone los arrastraba con la página).
+   Al cambiar de pestaña, mesa o usuario se parte desde arriba; en la misma pantalla se conserva la posición. */
+let PANT = '';
+function ajustaPantalla(app, chx) {
+  const k = [S.rol, S.view, S.mesa, !!S.mos].join('|');
+  if (k !== PANT) { PANT = k; app.scrollTop = 0; app.scrollLeft = 0; if (S.cat) { S.cat = ''; renderInner(app); } }
+  else app.querySelectorAll('.chips').forEach((c, i) => { c.scrollLeft = chx[i] || 0; });
+  const h = app.querySelector('header'), n = app.querySelector('.bnav');
+  app.style.setProperty('--hh', (h ? h.offsetHeight : 0) + 'px'); app.style.setProperty('--nh', (n ? n.offsetHeight : 0) + 'px');
+}
+/* Al cerrar el teclado, iPhone a veces deja la página corrida: se devuelve a su lugar. */
+document.addEventListener('focusout', () => setTimeout(() => { const e = document.activeElement; if (!e || !/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) { if (innerWidth <= 760) window.scrollTo(0, 0); } }, 60));
 function render() {
   const app = $('#app');
   const ae = document.activeElement, aid = ae && ae.id, ss = ae && ae.selectionStart;
-  try { renderInner(app); actualizaVuelto(); actualizaVueltoT(); } finally {
+  const chx = [...app.querySelectorAll('.chips')].map(c => c.scrollLeft);
+  try { renderInner(app); ajustaPantalla(app, chx); actualizaVuelto(); actualizaVueltoT(); } finally {
     if (aid) { const el = document.getElementById(aid); if (el && el !== document.activeElement) { el.focus(); try { el.setSelectionRange(ss, ss); } catch (x) {} } }
     /* en PC, en la venta mostrador el cursor vuelve solo al campo del lector */
     else if ((S.mos && S.view === 'mesas') && matchMedia('(pointer:fine)').matches) { const sc = document.getElementById('scan-mos'); if (sc) sc.focus(); }
@@ -2449,6 +2473,9 @@ document.addEventListener('click', async e => {
     if (a === 'rec') { S.rc = d.v; render(); return; }
     if (a === 'activarsonido') { ctx(); sonarListo(); pantalla(); setTimeout(render, 400); return; }
     if (a === 'navmas') { S.navMas = !S.navMas; render(); return; }
+    if (a === 'mfil') { S.mf = d.v; render(); return; }
+    if (a === 'catsel') { S.cat = d.v; render(); const c = document.querySelector('.cols .card'), h = $('#app'); if (c && h.scrollTop > c.offsetTop) h.scrollTop = c.offsetTop - 70; return; }
+    if (a === 'irped') { const x = document.getElementById('ped-nuevo'); if (x) x.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') { S.rp = null; S.rrhhP = undefined; } if (d.v === 'tortas') S.wsol = undefined; if (d.v === 'asis') { S.asis = undefined; S.asisMsg = null; } if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
     else if (a === 'mesa') { S.an = null; S.anp = null; delete S.f['bus-mos']; S.mesa = +d.n; S.cart = {}; S.note = ''; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'volver') { S.an = null; S.anp = null; delete S.f['bus-mos']; if (S.back) { S.view = S.back; S.back = null; } S.mesa = null; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }

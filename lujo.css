@@ -1,0 +1,28 @@
+/* Protech Resto · Cafetería de lujo: espresso, marfil y champaña, con titulares Playfair Display (fuente incluida, licencia OFL).
+   Es el diseño base todo el año. navidad.css se suma encima en diciembre. */
+@font-face{font-family:"Playfair Display";src:url(fuentes/playfair.woff2) format("woff2");font-weight:400 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Playfair Display";src:url(fuentes/playfair-italica.woff2) format("woff2");font-weight:400 900;font-style:italic;font-display:swap}
+:root{--bg:#f6f1e7;--ink:#241812;--mut:#6f6156;--line:#e4d9c8;--brand:#5a3a26;--brand-d:#40271a;--gold:#b8965a;--gold-l:#dcc290;--soft:#faf3e3;--soft-line:#d9c08c;--hdr:#1c120d;--hdr-mut:#dcc290;--card:#fffdf9;--sh:0 1px 0 rgba(184,150,90,.14),0 6px 20px rgba(36,24,18,.06);--espresso:#1c120d;--toldo-a:#2a1a12;--toldo-b:#40291c;--canela:#94703a}
+h2,.piso,.cat,.mesa>b,.stat b,.quien-top h2,.carta-t{font-family:var(--serif);font-variant-numeric:lining-nums tabular-nums}
+h2{font-size:1.55rem;font-weight:700;letter-spacing:0;color:var(--espresso)}
+main>h2:first-of-type::after{content:"";display:block;width:46px;height:2px;margin-top:8px;background:var(--gold)}
+.piso{font-size:1.12rem;text-transform:none;letter-spacing:0;color:var(--ink);display:flex;align-items:center;gap:12px}.piso::after{content:"";flex:1;height:1px;background:var(--soft-line)}
+.cat{font-size:1.08rem;text-transform:none;letter-spacing:0;color:var(--canela);margin:18px 0 2px}
+.card{border-radius:14px}.stat b{font-weight:700}
+.mesa{border-width:1.5px;border-radius:14px}.mesa>b{font-size:1.7rem;font-weight:700;line-height:1.15}
+.mesa.ocu{border-color:var(--gold);background:linear-gradient(180deg,#fdf8ec,#f7ebd0)}.mesa.lis{border-color:var(--ok);background:#eef8f0}
+.btn{box-shadow:none}.btn-ok{background:#1d6b41}
+header{background:var(--hdr);margin-bottom:0;box-shadow:0 6px 18px rgba(28,18,13,.16)}
+header::after{height:3px;bottom:-3px;filter:none;background:linear-gradient(90deg,var(--gold),var(--gold-l),var(--gold))}
+header>div:first-child b{font-size:1.25rem;font-weight:600;color:#fbf5e8}
+.hbtn{background:transparent;border-color:rgba(220,194,144,.5);color:#fbf5e8}.hbtn:hover{border-color:var(--gold-l);color:#fff}
+nav button.on{background:rgba(220,194,144,.16);color:#fff;box-shadow:inset 0 -2px 0 var(--gold-l)}nav button.on .tab-ico{color:var(--gold-l)}
+.toldo,.toldo.mini{background:var(--toldo-a);box-shadow:none;border-bottom:2px solid var(--gold);height:18px}.toldo::after{display:none}
+.fachada .login .btn{background:var(--brand)}.fachada .login .btn:hover{background:var(--brand-d)}
+.quien-av{background:var(--toldo-b)}.quien-av.adm{background:#94703a}.quien-av.coc{background:#4a5a3a}.quien-av.ing{background:#2c3145}.quien-av.tv{overflow:visible}
+@media screen and (max-width:760px){
+  .bnav{border-top:1.5px solid var(--gold);box-shadow:0 -6px 20px rgba(28,18,13,.2)}
+  .bnav-b.on{background:rgba(220,194,144,.16);color:#fff;box-shadow:inset 0 2px 0 var(--gold-l)}.bnav-b.on .tab-ico{color:var(--gold-l)}
+  body:has(.bsheet) #vz-btn{display:none}
+  body #vz-btn{width:54px;height:54px;font-size:23px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));border-width:2px}body #vz-box{right:12px;bottom:calc(150px + env(safe-area-inset-bottom))}
+}

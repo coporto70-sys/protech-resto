@@ -1478,4 +1478,36 @@ def TV9(pg):
     pg.evaluate("("+mk+")('k4',1003,'cafeteria')"); pg.evaluate("cargar().then(render)"); pg.wait_for_timeout(1500)
     check('TV9: para llevar con cafetería se anuncia', any('Pedido número 3' in x for x in pg.evaluate("window.__HABLA")) or 'Pedido número 3' in pg.evaluate("JSON.stringify([TVCUR,TVQ])"))
 e=run({'email':'dueno@sp.cl','role':'','db':tv_db()},TV9,LS_TV,{'width':1280,'height':720}); print('ERR TV9',e)
+# --- MOVIL: nada se sale del ancho, el menú queda fijo abajo y los filtros encuentran mesas y productos
+def movil_db():
+    d=db_roles(); d['resto_menu'][0].update(nombre='Coca cola zero lata mini 220 ml',codigo='7801610220108')
+    d['resto_menu']+=[dict(id='mm%d'%i,local_id='L1',nombre='Producto de prueba largo %d'%i,categoria='Bebidas',precio=1500,activo=True,estacion='cafeteria',stock=None,stock_min=0,codigo='78016102%05d'%i) for i in range(20)]
+    d['resto_comandas']=[{'id':'c9','local_id':'L1','mesa':7,'items':[{'n':'Torta','q':1,'p':3000}],'nota':'','estado':'pendiente','garzon':'Ana','created_at':iso(5),'cerrada':False}]
+    return d
+def MOV(pg):
+    W=pg.viewport_size['width']; Hh=pg.viewport_size['height']; malas=[]
+    for t in pg.evaluate("misTabs()"):
+        pg.evaluate("t=>{S.view=t;S.mesa=null;S.mos=false;render()}",t); pg.wait_for_timeout(60)
+        if t=='carta': pg.evaluate("S.rol='ingeniero';render();S.rol='admin'")
+        if pg.evaluate("document.getElementById('app').scrollWidth")>W: malas.append(t)
+    check(f'MOVIL {W}: ninguna pestaña se sale del ancho {malas}', not malas)
+    pg.evaluate("S.view='carta';render()"); fijo=[]
+    for y in (0,300,900):
+        pg.evaluate("y=>document.getElementById('app').scrollTop=y",y); pg.wait_for_timeout(60)
+        fijo.append(pg.evaluate("[document.querySelector('.bnav').getBoundingClientRect().bottom,document.querySelector('header').getBoundingClientRect().top,scrollY]"))
+    check(f'MOVIL {W}: menú abajo y encabezado arriba no se mueven al desplazar', all(abs(a-Hh)<1 and abs(b)<1 and c==0 for a,b,c in fijo))
+    pg.evaluate("render()"); check(f'MOVIL {W}: al refrescar se conserva la posición', pg.evaluate("document.getElementById('app').scrollTop")==900)
+    pg.click('.bnav [data-v="mesas"]'); pg.wait_for_timeout(150)
+    check(f'MOVIL {W}: cambiar de pestaña parte desde arriba', pg.evaluate("document.getElementById('app').scrollTop")==0)
+    pg.click('[data-act="mfil"][data-v="ocupadas"]'); pg.wait_for_timeout(100)
+    check(f'MOVIL {W}: filtro de mesas ocupadas', pg.locator('.gmesas .mesa').count()==1)
+    pg.click('[data-act="mfil"][data-v=""]'); pg.fill('#q-mesa','ana'); pg.wait_for_timeout(100)
+    check(f'MOVIL {W}: busca mesa por garzón', pg.locator('.gmesas .mesa').count()==1)
+    pg.fill('#q-mesa','7'); pg.wait_for_timeout(100); pg.click('.gmesas .mesa'); pg.wait_for_timeout(150)
+    pg.click('[data-act="catsel"][data-v="Pasteles"]'); pg.wait_for_timeout(100)
+    check(f'MOVIL {W}: categoría deja solo sus productos', pg.locator('[data-act="inc"]').count()==1)
+    pg.click('[data-act="inc"]'); pg.wait_for_timeout(100)
+    check(f'MOVIL {W}: barra Ver pedido', pg.locator('.irped').is_visible() and '1 producto ' in pg.inner_text('.irped'))
+for w in (320,390):
+    e=run({'email':'u','role':'','db':movil_db()},MOV,LS_ADM2,{'width':w,'height':760}); print('ERR MOVIL',e)
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)
