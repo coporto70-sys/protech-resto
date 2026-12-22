@@ -1510,4 +1510,77 @@ def MOV(pg):
     check(f'MOVIL {W}: barra Ver pedido', pg.locator('.irped').is_visible() and '1 producto ' in pg.inner_text('.irped'))
 for w in (320,390):
     e=run({'email':'u','role':'','db':movil_db()},MOV,LS_ADM2,{'width':w,'height':760}); print('ERR MOVIL',e)
+# ---- Pedidos por voz ----
+def vp_db(caja=False):
+    d=db_roles(caja=caja)
+    M=lambda i,n,e,s=None,on=True: dict(id=i,local_id='L1',nombre=n,categoria='Carta',precio=2000,activo=on,estacion=e,stock=s,stock_min=0,codigo='')
+    d['resto_menu']=[M('am','Café americano','cafeteria'),M('bl','Barros luco','cocina'),M('tm','Torta manjar','cocina',1),M('tl','Torta tres leches','cocina')]
+    d['resto_comandas']=[{'id':'o1','local_id':'L1','mesa':9,'items':[{'n':'Barros luco','q':1,'p':2000}],'nota':'','estado':'pendiente','garzon':'Beto','created_at':iso(9),'cerrada':False}]
+    return d
+P=lambda dijo,q,ids,nota='': {'dijo':dijo,'q':q,'ids':ids,'nota':nota}
+PED=lambda mesa,*ps: {'accion':'pedir','mesa':mesa,'productos':list(ps),'metodo':None,'recibido':None,'sin_propina':False,'aclaracion':''}
+VP_RESP={
+ 'completo':PED(5,P('cafés',2,['am']),P('barros luco',1,['bl'],'sin tomate')),
+ 'dudosa':PED(5,P('torta',1,['tm','tl'])),
+ 'sin mesa':PED(None,P('café',1,['am'])),
+ 'ajena':PED(9,P('café',1,['am'])),
+ 'faltan':PED(5,P('café',1,['am']),P('sushi',1,[]),P('torta manjar',3,['tm'])),
+ 'cobra':{'accion':'cobrar','mesa':9,'metodo':'Tarjeta','recibido':None,'sin_propina':False,'aclaracion':''},
+}
+VPON="localStorage.setItem('pr-voz-ped','1');"
+def coms(pg,m=5): return [c for c in pg.evaluate('window.__DB')['resto_comandas'] if c.get('mesa')==m and c.get('id')!='o1']
+def dichos(pg): return ' '.join(pg.evaluate('window.__DICHO'))
+def vp(fn,ls=None,db=None):
+    e=run({'email':'u','role':'','db':db or vp_db(),'voz':VP_RESP},fn,VOZ_MOCK+(VPON+LS_ANA if ls is None else ls),{'width':390,'height':800}); print('ERR',fn.__name__,e)
+def VP1(pg):
+    check('VP1: garzón sin caja ve el micrófono en un equipo activado', pg.locator('#vz-btn').is_visible())
+    habla(pg,'completo'); pg.wait_for_timeout(500)
+    check('VP1: sin confirmar no se envía nada', len(coms(pg))==0 and pg.locator('[data-vz="psi"]').count()==1)
+    check('VP1: lee mesa, cantidades y nota', 'Mesa 5: 1 Barros luco, 2 Café americano. Nota: Barros luco: sin tomate. ¿Lo envío?' in dichos(pg))
+    pg.click('[data-vz="psi"]'); pg.wait_for_timeout(1200); c=coms(pg)
+    check('VP1: al confirmar sale una comanda a cocina y otra a cafetería', sorted((x['items'][0]['e'],x['items'][0]['q'],x['estado']) for x in c)==[('cafeteria',2,'entregado'),('cocina',1,'pendiente')])
+    check('VP1: queda a nombre del garzón y con la nota', all(x['garzon']=='Ana' and 'sin tomate' in x['nota'] for x in c))
+    b=VOZ_REQ[-1]['body']; check('VP1: pide a la IA en modo pedidos con las mesas del local', b.get('pedidos') is True and any(m['n']==5 for m in b['todas']))
+vp(VP1)
+def VP2(pg):
+    habla(pg,'completo','sí envíalo'); pg.wait_for_timeout(1800); check('VP2: "sí" hablado envía una sola vez', len(coms(pg))==2)
+vp(VP2)
+def VP3(pg):
+    habla(pg,'completo','no'); pg.wait_for_timeout(900)
+    check('VP3: con "no" no se envía y queda en pantalla', len(coms(pg))==0 and pg.evaluate('S.cart')=={'am':2,'bl':1} and pg.evaluate('S.mesa')==5)
+vp(VP3)
+def VP4(pg):
+    habla(pg,'dudosa'); pg.wait_for_timeout(300)
+    check('VP4: si hay varias tortas pregunta cuál', '¿Cuál torta?' in dichos(pg) and pg.locator('[data-vz="op"]').count()==3)
+    pg.click('[data-vz="op"][data-id="tl"]'); pg.wait_for_timeout(700)
+    check('VP4: usa la que se tocó', pg.evaluate('S.cart')=={'tl':1})
+vp(VP4)
+def VP5(pg):
+    habla(pg,'dudosa','la de tres leches','sí'); pg.wait_for_timeout(1800); c=coms(pg)
+    check('VP5: la duda también se responde hablando', len(c)==1 and c[0]['items'][0]['n']=='Torta tres leches')
+vp(VP5)
+def VP6(pg):
+    habla(pg,'sin mesa','la siete','sí'); pg.wait_for_timeout(1800)
+    check('VP6: si falta la mesa la pregunta', '¿Para qué mesa?' in dichos(pg) and len(coms(pg,7))==1)
+vp(VP6)
+def VP7(pg):
+    habla(pg,'ajena'); pg.wait_for_timeout(700)
+    check('VP7: no deja pedir en la mesa de otro garzón', len(coms(pg,9))==0 and 'la atiende Beto' in dichos(pg))
+    n0=len(pg.evaluate('window.__DB')['resto_cuentas']); habla(pg,'cobra'); check('VP7: garzón sin caja no puede cobrar por voz', 'Tú no puedes cobrar' in dichos(pg) and len(pg.evaluate('window.__DB')['resto_cuentas'])==n0)
+vp(VP7)
+def VP8(pg):
+    habla(pg,'faltan'); pg.wait_for_timeout(500); d=dichos(pg)
+    check('VP8: avisa lo que no está en la carta y el stock corto', 'no encontré sushi' in d and 'de Torta manjar solo quedan 1' in d and pg.evaluate('S.cart')=={'am':1,'tm':1})
+vp(VP8)
+def VP9(pg):
+    habla(pg,'completo'); pg.wait_for_timeout(400); pg.evaluate("S.cart.am=5;render()"); pg.click('[data-vz="psi"]'); pg.wait_for_timeout(700)
+    check('VP9: si el pedido cambió, vuelve a confirmar antes de enviar', len(coms(pg))==0 and 'Cambió el pedido' in dichos(pg))
+vp(VP9)
+def VP10(pg): check('VP10: sin activar el equipo, el garzón no ve nada nuevo', not pg.locator('#vz-btn').is_visible())
+vp(VP10,LS_ANA)
+def VP11(pg):
+    pg.evaluate("S.view='garz';render()"); pg.wait_for_timeout(300); check('VP11: la administradora no ve el interruptor de prueba', pg.locator('[data-act="vozped"]').count()==0)
+    pg.evaluate("S.rol='ingeniero';render()"); pg.click('[data-act="vozped"]'); pg.wait_for_timeout(100)
+    check('VP11: el ingeniero lo activa en el equipo', pg.evaluate("localStorage.getItem('pr-voz-ped')")=='1' and 'Desactivar' in pg.inner_text('[data-act="vozped"]'))
+vp(VP11,LS_ADM2)
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

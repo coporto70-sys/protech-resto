@@ -65,6 +65,10 @@ const aplicarPP = n => { const p = ppDe(n); if (!p) return; S.propina = p.inc !=
 const duenoMesa = n => ((abiertas(n).find(c => c.garzon) || {}).garzon) || '';
 const esGarzonRol = () => rolesOn() && S.rol === 'garzon';
 const mesaPropia = n => { const d = duenoMesa(n); return !esGarzonRol() || !d || d === S.quien; };
+/* Pedidos por voz, en prueba: siempre para el ingeniero; en otros equipos, solo donde él lo active (queda guardado en ese equipo). */
+const vozPedEq = () => { try { return localStorage.getItem('pr-voz-ped') === '1'; } catch (e) { return false; } };
+const vozPedOn = () => esIng() || vozPedEq();
+const vozPedCard = () => !esIng() ? '' : `<div class="card" style="margin-bottom:12px"><b>🎤 Pedidos por voz (en prueba)</b><p class="mut" style="margin:4px 0 8px">${vozPedEq() ? 'Activado en este equipo: cualquier garzón que entre aquí ve el micrófono.' : 'Por ahora solo lo ves tú. Actívalo en este equipo para que lo pruebe un garzón.'} Ejemplo: "mesa 5, dos cafés y un jugo sin azúcar".</p><button class="${vozPedEq() ? 'btn-bad' : 'btn'}" data-act="vozped">${vozPedEq() ? 'Desactivar en este equipo' : 'Activar en este equipo'}</button></div>`;
 const puedeVerMesa = n => mesaPropia(n) || cajaGarzon();
 const puedeCobrarEsta = n => puedeCobrarMesa() && puedeVerMesa(n);
 const misTabs00 = () => !rolesOn() ? TABS.admin : S.rol === 'garzon' && cajaGarzon() ? ['mesas', 'turno', 'tortas'] : (TABS[S.rol] || []);
@@ -1255,7 +1259,7 @@ function garzHTML() {
   if (!S.rpd) S.rpd = fechaIso(new Date()); if (!S.rph) S.rph = S.rpd;
   if (S.rp === null) { garzCargar().then(render); return '<h2>Garzones</h2><p class="mut">Cargando…</p>'; }
   const r = resumenGarz(S.rp), tp = r.reduce((a, x) => a + x.prop, 0), tv = r.reduce((a, x) => a + x.venta, 0), tm = r.reduce((a, x) => a + x.mano, 0), tpg = r.reduce((a, x) => a + x.pagar, 0), tt = r.reduce((a, x) => a + x.tarj, 0), tc = r.reduce((a, x) => a + x.caja, 0);
-  return `<h2>Garzones · ventas y propinas</h2>
+  return `<h2>Garzones · ventas y propinas</h2>${vozPedCard()}
   ${rrhhCard()}
   <div class="card" style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px">
     <label class="mut">Desde<input id="rpd" type="date" value="${S.rpd}"></label><label class="mut">Hasta<input id="rph" type="date" value="${S.rph}"></label></div>
@@ -2473,6 +2477,7 @@ document.addEventListener('click', async e => {
     if (a === 'rec') { S.rc = d.v; render(); return; }
     if (a === 'activarsonido') { ctx(); sonarListo(); pantalla(); setTimeout(render, 400); return; }
     if (a === 'navmas') { S.navMas = !S.navMas; render(); return; }
+    if (a === 'vozped') { if (esIng()) { try { vozPedEq() ? localStorage.removeItem('pr-voz-ped') : localStorage.setItem('pr-voz-ped', '1'); } catch (e) {} render(); } return; }
     if (a === 'mfil') { S.mf = d.v; render(); return; }
     if (a === 'catsel') { S.cat = d.v; render(); const c = document.querySelector('.cols .card'), h = $('#app'); if (c && h.scrollTop > c.offsetTop) h.scrollTop = c.offsetTop - 70; return; }
     if (a === 'irped') { const x = document.getElementById('ped-nuevo'); if (x) x.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }

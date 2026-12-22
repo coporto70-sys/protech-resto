@@ -23,10 +23,10 @@ function mk(t){
     if(SC.noDesglose && t==='resto_turnos' && st.payload && ('desglose_apertura' in st.payload || 'desglose_cierre' in st.payload)) return {data:null,error:{message:"Could not find the 'desglose_apertura' column of 'resto_turnos' in the schema cache"}};
     if(st.op==='upsert'){ const arr=Array.isArray(st.payload)?st.payload:[st.payload]; arr.forEach(p=>{ if(!rows.some(r=>r.id===p.id)) rows.push(Object.assign({created_at:new Date().toISOString()},p)); }); return {data:null,error:null}; }
     if(st.op==='insert'){
-      const n = Object.assign({id:'id'+Math.random().toString(36).slice(2,9),created_at:new Date().toISOString(),abierto_at:new Date().toISOString()}, st.payload);
-      rows.push(n);
-      setTimeout(()=>handlers.filter(h=>h.table===t&&h.event==='INSERT').forEach(h=>h.cb({new:n})),20);
-      return st.single?{data:n,error:null}:{data:[n],error:null};
+      const ns = [].concat(st.payload).map(p => Object.assign({id:'id'+Math.random().toString(36).slice(2,9),created_at:new Date().toISOString(),abierto_at:new Date().toISOString()}, p)), n = ns[0];
+      rows.push(...ns);
+      setTimeout(()=>ns.forEach(n=>handlers.filter(h=>h.table===t&&h.event==='INSERT').forEach(h=>h.cb({new:n}))),20);
+      return st.single?{data:n,error:null}:{data:ns,error:null};
     }
     let out = rows.filter(r=>st.f.every(f=>f(r)));
     if(st.op==='update'){ out.forEach(r=>Object.assign(r,st.payload)); return {data:out,error:null}; }
