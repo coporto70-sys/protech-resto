@@ -31,11 +31,11 @@ const extraCuenta = () => ({ ...(D.turno ? { turno_id: D.turno.id } : {}), ...(S
 const rolesOn = () => !!(D && D.adminPin);
 const esIng = () => S.rol === 'ingeniero';
 const esAdm = () => !rolesOn() || S.rol === 'admin' || esIng();
-const TABS = { admin: ['mesas', 'cocina', 'cafe', 'resv', 'turno', 'caja', 'tortas', 'resumen', 'inv', 'prod', 'abast', 'garz', 'coms', 'carta', 'bit'], garzon: ['mesas'], cocina: ['cocina'] };
+const TABS = { admin: ['mesas', 'cocina', 'cafe', 'resv', 'turno', 'caja', 'tortas', 'resumen', 'inv', 'prod', 'abast', 'garz', 'coms', 'carta', 'bit', 'soporte'], garzon: ['mesas'], cocina: ['cocina'] };
 TABS.ingeniero = TABS.admin; /* Carlos Oporto (Ingeniero de Software): ve todos los paneles */
 /* Tramos: Resto se activa por etapas. La administradora ve solo las pestañas de su tramo y de los anteriores; las demás quedan con candado.
    Solo Protech (el ingeniero) cambia el tramo del local. Sin tramo definido (migración 027) todo queda abierto. */
-const TAB_NOM = { mesas: 'Mesas', cocina: 'Cocina', cafe: 'Cafetería', carta: 'Carta y mesas', garz: 'Garzones', asis: 'Mi asistencia', turno: 'Caja', caja: 'Ventas', tortas: 'Ventas de tortas', resumen: 'Resumen', coms: 'Comandas', inv: 'Inventario', resv: 'Reservas', bit: 'Registro de cambios', prod: 'Inventario de producción', abast: 'Compras y recetas' };
+const TAB_NOM = { mesas: 'Mesas', cocina: 'Cocina', cafe: 'Cafetería', carta: 'Carta y mesas', garz: 'Garzones', asis: 'Mi asistencia', turno: 'Caja', caja: 'Ventas', tortas: 'Ventas de tortas', resumen: 'Resumen', coms: 'Comandas', inv: 'Inventario', resv: 'Reservas', bit: 'Registro de cambios', prod: 'Inventario de producción', abast: 'Compras y recetas', soporte: 'Soporte' };
 const TRAMOS = [
   { n: 1, nombre: 'Salir a vender', tabs: ['mesas', 'cocina', 'cafe', 'carta', 'garz'] },
   { n: 2, nombre: 'Cuadrar el día', tabs: ['turno', 'caja', 'tortas', 'resumen', 'coms', 'inv'] },
@@ -709,6 +709,7 @@ async function inicio() {
 /* Íconos de pestañas: trazo fino dorado, mismo grosor en todos (sin imágenes, funcionan sin internet) */
 const TAB_ICO = (() => {
   const d = {
+    soporte: '<path d="M4 7h16v3.2a1.9 1.9 0 0 0 0 3.6V17H4v-3.2a1.9 1.9 0 0 0 0-3.6z"/><path d="M14 7v2M14 11v2M14 15v2"/>',
     mesas: '<path d="M3 8.5h18"/><path d="M6 8.5V19M18 8.5V19M6 13.5h12"/><path d="M9 5h6"/>',
     cocina: '<path d="M7 17V13a3.6 3.6 0 0 1-.6-7 3.6 3.6 0 0 1 5.6-2 3.6 3.6 0 0 1 5.6 2 3.6 3.6 0 0 1-.6 7v4z"/><path d="M7 20.5h10M10 13v4M14 13v4"/>',
     cafe: '<path d="M4 10h13v3.5a6.5 6.5 0 0 1-13 0z"/><path d="M17 11.5h1.2a2.6 2.6 0 0 1 0 5.2H16"/><path d="M8 3.5q-1.2 1.6 0 3.2M11.5 3.5q-1.2 1.6 0 3.2"/><path d="M3 21h15"/>',
@@ -774,7 +775,7 @@ function loginHTML() {
     <div class="hint">¿No tienes cuenta? Pídela a Protech: <a href="https://wa.me/56939473588" target="_blank" rel="noopener">WhatsApp +56 9 3947 3588</a>. Cada local ve solo sus propios datos.</div>`);
 }
 function shell(inner) {
-  const todas = [['mesas', 'Mesas'], ['cocina', 'Cocina'], ['cafe', 'Cafetería'], ['resv', 'Reservas'], ['turno', 'Caja'], ['caja', 'Ventas'], ['tortas', 'Ventas de tortas'], ['resumen', 'Resumen'], ['asis', 'Mi asistencia'], ['inv', 'Inventario' + (bajoStock().length ? ' ⚠' + bajoStock().length : '')], ['prod', 'Inventario de producción' + (bajoIns().length ? ' ⚠' + bajoIns().length : '')], ['abast', 'Compras y recetas' + (vencen().length ? ' ⚠' : '')], ['garz', 'Garzones'], ['coms', 'Comandas'], ['carta', 'Carta y mesas'], ['bit', 'Registro de cambios']];
+  const todas = [['mesas', 'Mesas'], ['cocina', 'Cocina'], ['cafe', 'Cafetería'], ['resv', 'Reservas'], ['turno', 'Caja'], ['caja', 'Ventas'], ['tortas', 'Ventas de tortas'], ['resumen', 'Resumen'], ['asis', 'Mi asistencia'], ['inv', 'Inventario' + (bajoStock().length ? ' ⚠' + bajoStock().length : '')], ['prod', 'Inventario de producción' + (bajoIns().length ? ' ⚠' + bajoIns().length : '')], ['abast', 'Compras y recetas' + (vencen().length ? ' ⚠' : '')], ['garz', 'Garzones'], ['coms', 'Comandas'], ['carta', 'Carta y mesas'], ['bit', 'Registro de cambios'], ['soporte', 'Soporte']];
   const tabs = todas.filter(t => misTabs().includes(t[0])).map(([k, n]) => tabBloqueada(k) ? [k, '🔒 ' + n] : [k, n]);
   if (S.admin) tabs.push(['admin', 'Admin Protech']);
   return `<header><div>${LOGO_TAZA}<div><b>${esc(L().name)}</b><small>Protech Resto</small></div></div>
@@ -2077,7 +2078,7 @@ function renderInner(app) {
   restaurarRol();
   if (rolesOn() && !S.rol) { app.innerHTML = quienHTML(); return; }
   if (!S.admin || S.view !== 'admin') { if (!misTabs().includes(S.view)) S.view = misTabs()[0]; }
-  const v = { mesas: mesasHTML, cocina: cocinaHTML, cafe: cafeHTML, resv: resvHTML, turno: turnoHTML, inv: invHTML, prod: insumosHTML, abast: abastHTML, resumen: resumenHTML, caja: cajaHTML, tortas: tortasHTML, garz: garzHTML, asis: asisHTML, coms: comsHTML, carta: cartaHTML, bit: bitHTML, admin: adminHTML }[S.view];
+  const v = { mesas: mesasHTML, cocina: cocinaHTML, cafe: cafeHTML, resv: resvHTML, turno: turnoHTML, inv: invHTML, prod: insumosHTML, abast: abastHTML, resumen: resumenHTML, caja: cajaHTML, tortas: tortasHTML, garz: garzHTML, asis: asisHTML, coms: comsHTML, carta: cartaHTML, bit: bitHTML, soporte: ticketsHTML, admin: adminHTML }[S.view];
   const bloq = tabBloqueada(S.view) && !veTodo();
   const aviso = tabBloqueada(S.view) && veTodo() ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--brand)">🔒 Esta pestaña está <b>bloqueada para la administradora</b> (el local está en el tramo ${D.tramo}). Tú la ves completa como Protech.</div>` : '';
   const pasos = S.view === 'mesas' && esAdm() && S.mesa === null && !S.mos ? pasosHTML() : '';
@@ -2498,7 +2499,7 @@ document.addEventListener('click', async e => {
     if (a === 'mfil') { S.mf = d.v; render(); return; }
     if (a === 'catsel') { S.cat = d.v; render(); const c = document.querySelector('.cols .card'), h = $('#app'); if (c && h.scrollTop > c.offsetTop) h.scrollTop = c.offsetTop - 70; return; }
     if (a === 'irped') { const x = document.getElementById('ped-nuevo'); if (x) x.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
-    if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') { S.rp = null; S.rrhhP = undefined; } if (d.v === 'tortas') S.wsol = undefined; if (d.v === 'asis') { S.asis = undefined; S.asisMsg = null; } if (d.v === 'coms') S.cm = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
+    if (a === 'tab' || a === 'btab') { S.navMas = false; if (a === 'btab') window.scrollTo(0, 0); S.view = d.v; S.mesa = null; if (d.v === 'garz') { S.rp = null; S.rrhhP = undefined; } if (d.v === 'tortas') S.wsol = undefined; if (d.v === 'asis') { S.asis = undefined; S.asisMsg = null; } if (d.v === 'coms') S.cm = null; if (d.v === 'soporte') TK.l = null; if (d.v === 'turno') S.th = null; if (d.v === 'resumen') { S.rs = null; setTimeout(rsCargar, 0); } if (d.v === 'bit') { S.bit = null; S.bitCarg = false; } S.mos = false; }
     else if (a === 'mesa') { S.an = null; S.anp = null; delete S.f['bus-mos']; S.mesa = +d.n; S.cart = {}; S.note = ''; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'volver') { S.an = null; S.anp = null; delete S.f['bus-mos']; if (S.back) { S.view = S.back; S.back = null; } S.mesa = null; S.cerrando = false; S.parcial = false; S.sel = {}; resetCobro(); }
     else if (a === 'inc') { const it = L().menu.find(x => x.id === d.id); if (!(it && it.s != null && (S.cart[d.id] || 0) >= it.s)) S.cart[d.id] = (S.cart[d.id] || 0) + 1; }

@@ -17,9 +17,9 @@ const SP = { sub: 'locales', lid: null, tab: 'resumen', d: null, load: false, er
 
 function adminHTML() {
   const pend = spPendientes();
-  const tabs = [['locales', 'Locales y usuarios'], ['revisar', 'Revisar un local'], ['chat', 'Chat soporte' + (pend ? ' 🔴' + pend : '')]];
+  const tabs = [['locales', 'Locales y usuarios'], ['revisar', 'Revisar un local'], ['tickets', 'Tickets'], ['chat', 'Chat soporte' + (pend ? ' 🔴' + pend : '')]];
   return `<div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap">${tabs.map(([k, n]) => `<button class="${SP.sub === k ? 'btn' : 'btn-line'}" data-sp="sub" data-v="${k}">${n}</button>`).join('')}</div>` +
-    (SP.sub === 'locales' ? adminLocalesHTML() : SP.sub === 'revisar' ? spRevisarHTML() : spChatHTML());
+    (SP.sub === 'locales' ? adminLocalesHTML() : SP.sub === 'revisar' ? spRevisarHTML() : SP.sub === 'tickets' ? ticketsHTML() : spChatHTML());
 }
 
 function spRevisarHTML() {
@@ -200,7 +200,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-sp]'); if (!b) return;
   const a = b.dataset.sp, d = b.dataset;
   try {
-    if (a === 'sub') { SP.sub = d.v; if (d.v === 'chat') { if (!SP.chat.cargado) spChatCargar(); if (SP.chat.sel) spMarcarVistos(SP.chat.sel); } render(); }
+    if (a === 'sub') { SP.sub = d.v; if (d.v === 'tickets') TK.l = null; if (d.v === 'chat') { if (!SP.chat.cargado) spChatCargar(); if (SP.chat.sel) spMarcarVistos(SP.chat.sel); } render(); }
     else if (a === 'rev') { SP.sub = 'revisar'; await spCargarLocal(d.lid); }
     else if (a === 'tab') { SP.tab = d.v; render(); }
     else if (a === 'dias') { SP.dias = +d.v; await spCargarLocal(SP.lid); SP.tab = 'ventas'; render(); }

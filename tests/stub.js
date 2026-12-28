@@ -66,6 +66,13 @@ window.supabase={createClient:()=>({
       const C=DB.resto_cuentas||[], i=C.findIndex(c=>c.id===a.params.cuenta_id);
       if(a.tipo==='anular_cobro'&&i>=0) C.splice(i,1); if(a.tipo==='corregir_metodo'&&i>=0) C[i].metodo=a.params.metodo;
       a.estado='ejecutada'; return {data:{ok:true,estado:'ejecutada',resultado:'Cobro anulado: Mostrador'},error:null}; }
+    if(name.startsWith('resto_ticket_')){ const T=DB.resto_tickets=DB.resto_tickets||[], P=DB.resto_ticket_tipos||[], k=T.find(x=>x.id===p.p_id);
+      if(name==='resto_ticket_crear'){ const t=P.find(x=>x.id===p.p_tipo); if(t.precio!==p.p_precio_visto) return {data:null,error:{message:'precio_cambio'}}; const n={id:'tk'+(T.length+1),num:T.length+1,local_id:'L1',tipo:t.nombre,titulo:p.p_titulo,detalle:p.p_detalle,precio:t.precio,link:t.link,estado:t.precio===null?'por_cotizar':t.precio===0?'recibido':'por_pagar',created_at:new Date().toISOString()}; T.push(n); return {data:{ok:true,id:n.id},error:null}; }
+      if(name==='resto_ticket_pague'){ if(!p.p_ref) return {data:null,error:{message:'falta_ref'}}; k.estado='por_confirmar'; k.pago_ref=p.p_ref; }
+      if(name==='resto_ticket_anular') k.estado='anulado';
+      if(name==='resto_ticket_gestionar') Object.assign(k,{estado:p.p_estado,precio:p.p_precio,link:p.p_link,respuesta:p.p_respuesta});
+      if(name==='resto_ticket_tipo_guardar') Object.assign(P.find(x=>x.id===p.p_id),{precio:p.p_precio,link:p.p_link,nombre:p.p_nombre,activo:p.p_activo});
+      return {data:{ok:true},error:null}; }
     if(name==='resto_sesion_estado') return {data:SC.sesionVencida?null:{rol:'admin',quien:'x',caja:true},error:null};
     if(name==='resto_login'||name==='resto_login_ing'||name==='resto_pin_set'||name==='resto_logout'){ if(SC.noPases) return {data:null,error:{message:'Could not find the function public.'+name+' in the schema cache'}}; }
     if(name==='resto_login'){ window.__LOGINS=(window.__LOGINS||0)+1; if(SC.bloq) return {data:{ok:false,error:'bloqueado'},error:null}; return {data:(p.p_pin===(SC.pinOk||'1234')||(!p.p_pin&&SC.sinPinOk))?{ok:true,token:'TOK'+p.p_rol,quien:p.p_rol==='admin'?'Administradora':'Ana',rol:p.p_rol,caja:true}:{ok:false,error:'pin'},error:null}; }

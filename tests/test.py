@@ -73,7 +73,7 @@ e=run({'email':'dueno@sp.cl','role':'','db':base_db()},A); print('ERR A',e)
 # --- B: soporte
 def B(pg):
     check('B: Robi y el botón de ayuda NO aparecen para soporte', pg.locator('#robi').count()==0 and pg.locator('#chat-fab').count()==0)
-    check('B: ve 3 pestañas del portal', pg.locator('[data-sp="sub"]').count()==3)
+    check('B: ve 4 pestañas del portal', pg.locator('[data-sp="sub"]').count()==4)
     pg.click('[data-sp="sub"][data-v="revisar"]'); pg.wait_for_timeout(200)
     pg.click('[data-sp="rev"][data-lid="L1"]'); pg.wait_for_timeout(700)
     t=pg.inner_text('#app')
@@ -1603,4 +1603,45 @@ def VC(pg):
     check('VC2: avisa la propina que el garzón recibió en la mano', '$300 los recibió el garzón en la mano' in x)
 for vp_ in (None,{'width':390,'height':844}):
     e=run({'email':'u','role':'','db':tt_db()},VC,LS_ADM,vp_); print('ERR VC',e)
+# --- TK: tickets de soporte con valor y pago por Mercado Pago
+def tk_db():
+    d=tt_db(); d['resto_tickets']=[]
+    d['resto_ticket_tipos']=[{'id':'p0','nombre':'Error del sistema','descripcion':'Sin costo.','precio':0,'link':None,'activo':True,'orden':1},{'id':'p1','nombre':'Ajuste simple','descripcion':'Cambio chico.','precio':15000,'link':'https://mpago.la/abc123','activo':True,'orden':2},{'id':'p2','nombre':'Función nueva','descripcion':'Se cotiza.','precio':None,'link':None,'activo':True,'orden':3}]
+    return d
+def tk_abre(pg): pg.evaluate("S.view='soporte';TK.l=null;render()"); pg.wait_for_timeout(500)
+def TK1(pg):
+    tk_abre(pg); x=pg.inner_text('#app')
+    check('TK1: muestra los tipos con su valor', '$15.000' in x and 'Sin costo' in x and 'Se cotiza' in x)
+    check('TK1: la administradora no ve la edición de valores', 'Tipos de trabajo y valores' not in x)
+    pg.click('[data-tk="tipo"][data-id="p1"]'); check('TK1: el botón de enviar dice el valor', 'Enviar ticket · $15.000' in pg.inner_text('#app'))
+    pg.fill('#tk-tit','Cambiar logo'); pg.fill('#tk-det','<b>nuevo</b>')
+    if os.environ.get('FOTOS'): pg.screenshot(path='/tmp/tk1-%d.png'%pg.viewport_size['width'],full_page=True)
+    pg.click('[data-tk="crear"]'); pg.wait_for_timeout(500)
+    a=pg.locator('a:has-text("con Mercado Pago")')
+    check('TK1: queda por pagar con el link de Mercado Pago', a.count()==1 and a.get_attribute('href')=='https://mpago.la/abc123' and 'Por pagar' in pg.inner_text('#app'))
+    check('TK1: el texto del cliente no se ejecuta como HTML', '<b>nuevo</b>' in pg.inner_text('#app'))
+    if os.environ.get('FOTOS'): pg.screenshot(path='/tmp/tk2-%d.png'%pg.viewport_size['width'],full_page=True)
+    pg.fill('[id^="tk-ref"]','987654'); pg.click('[data-tk="pague"]'); pg.wait_for_timeout(500)
+    check('TK1: al avisar el pago queda confirmando', 'Confirmando pago' in pg.inner_text('#app') and pg.evaluate("window.__DB.resto_tickets[0].pago_ref")=='987654')
+for v_ in (None,CEL):
+    e=run({'email':'u','role':'','db':tk_db()},TK1,LS_ADM,v_); print('ERR TK1',e)
+def TK2(pg):
+    pg.evaluate("S.rol='ingeniero'; S.quien='Carlos Oporto'")
+    pg.evaluate("window.__DB.resto_tickets.push({id:'k1',num:1,local_id:'L1',tipo:'Función nueva',titulo:'Tarjeta de puntos',detalle:'x',precio:null,link:'javascript:alert(1)',estado:'por_cotizar',created_at:new Date().toISOString()})")
+    tk_abre(pg); check('TK2: el ingeniero ve valores y tickets', 'Tipos de trabajo y valores' in pg.inner_text('#app'))
+    pg.click('[data-tk="abrir"]'); pg.select_option('#tk-ek1','por_pagar'); pg.fill('#tk-pk1','80.000'); pg.fill('#tk-lk1','https://mpago.la/zz9'); pg.fill('#tk-rk1','Listo en 3 días')
+    if os.environ.get('FOTOS'): pg.screenshot(path='/tmp/tk3.png',full_page=True)
+    pg.click('[data-tk="gestionar"]'); pg.wait_for_timeout(500)
+    k=pg.evaluate("window.__DB.resto_tickets[0]"); check('TK2: guarda valor con punto de miles, link y estado', k['precio']==80000 and k['estado']=='por_pagar' and k['link']=='https://mpago.la/zz9')
+    pg.click('[data-tk="teditar"][data-id="p1"]'); pg.fill('#tt-pp1','20000'); pg.click('[data-tk="tguardar"]'); pg.wait_for_timeout(500)
+    check('TK2: cambia el valor de un tipo', pg.evaluate("window.__DB.resto_ticket_tipos[1].precio")==20000 and '$20.000' in pg.inner_text('#app'))
+e=run({'email':'u','role':'','db':tk_db()},TK2,LS_ADM); print('ERR TK2',e)
+def TK3(pg):
+    pg.evaluate("window.__DB.resto_tickets=[{id:'k1',num:7,local_id:'L1',tipo:'Ajuste simple',titulo:'Logo',detalle:'',precio:15000,link:null,estado:'por_confirmar',pago_ref:'55',created_at:new Date().toISOString()}]")
+    pg.click('[data-sp="sub"][data-v="tickets"]'); pg.wait_for_timeout(500); x=pg.inner_text('#app')
+    check('TK3: el portal de soporte ve los tickets con el nombre del local', '#7 · Logo' in x and 'Super Pastel' in x and 'Confirmando pago' in x)
+d_tk3=tk_db(); d_tk3['resto_miembros']=[]
+e=run({'email':'admin@protech.cl','role':'protech_admin','db':d_tk3},TK3); print('ERR TK3',e)
+def TK4(pg): tk_abre(pg); check('TK4: sin la migración avisa que no está activada', 'todavía no está activada' in pg.inner_text('#app'))
+e=run({'email':'u','role':'','db':tt_db(),'missing':['resto_tickets','resto_ticket_tipos']},TK4,LS_ADM); print('ERR TK4',e)
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

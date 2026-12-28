@@ -204,3 +204,5 @@ table{border-collapse:collapse}
   .row:has(input~input){flex-wrap:wrap}.row:has(input~input)>div:first-child{flex:1 0 100%}.row:has(input~input)>div:last-child{width:100%;justify-content:flex-start!important}.row:has(input~input) button{padding:10px 11px;font-size:.88rem}
 }
 @media (max-width:340px){.gmesas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tk-ta{width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;resize:vertical}
+.tk-pagar{display:block;text-align:center;text-decoration:none;font-weight:700;padding:12px;border-radius:10px}
