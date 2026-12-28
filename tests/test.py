@@ -1583,4 +1583,24 @@ def VP11(pg):
     pg.evaluate("S.rol='ingeniero';render()"); pg.click('[data-act="vozped"]'); pg.wait_for_timeout(100)
     check('VP11: el ingeniero lo activa en el equipo', pg.evaluate("localStorage.getItem('pr-voz-ped')")=='1' and 'Desactivar' in pg.inner_text('[data-act="vozped"]'))
 vp(VP11,LS_ADM2)
+# --- VC: Ventas de hoy calza (caso real Super Pastel 28/12: tarjeta llevaba las propinas y parecía descuadrada)
+def VC(pg):
+    def cta(i,total,met,**k): return {**{'id':'z'+str(i),'local_id':'L1','mesa':1,'total':total,'propina':0,'propina_efec':0,'propina_tarj':0,'metodo':met,'garzon':'Ana','items':[{'n':'CORTADO CHICO','q':12}],'turno_id':None,'cobrado_por':'Ana','created_at':iso(0)},**k}
+    def ver(cs):
+        pg.evaluate("""(cs)=>{const n=Date.now(); L().cuentas=cs.map(r=>({id:r.id,mesa:1,total:r.total,propina:r.propina,pe:r.propina_efec,pq:!!r.propina_efec_caja,pt:r.propina_tarj,pef:r.pago_efec||0,metodo:r.metodo,garzon:'Ana',items:r.items,t:n})); L().abonosT=[{id:'a1',tid:'x',m:39990,met:'Tarjeta',pef:0,por:'Cecilia',t:n}]; S.view='caja'; render();}""",cs); pg.wait_for_timeout(300)
+        return pg.inner_text('#app'), [[c.strip() for c in r.split('\t')] for r in pg.inner_text('.fp').split('\n') if r.strip()]
+    x,f=ver([cta(1,227130,'Tarjeta',propina_tarj=33500),cta(2,176700,'Efectivo',propina_efec=18900,propina_efec_caja=True),cta(3,3000,'Transferencia')])
+    fila=lambda k:next(r for r in f if r[0]==k)
+    check('VC1: tarjeta separa venta y propina', fila('Tarjeta')==['Tarjeta','$267.120','$33.500','$300.620'])
+    check('VC1: efectivo incluye la propina en efectivo', fila('Efectivo')==['Efectivo','$176.700','$18.900','$195.600'])
+    check('VC1: el total calza con las tarjetas de arriba', fila('Total')==['Total','$446.820','$52.400','$499.220'] and x.count('$499.220')==2)
+    check('VC1: cada ítem trae su explicación', all(k in x for k in ['No incluye propinas','dinero de los garzones','ventas + propinas','cada pago cuenta como una cuenta','÷ 3 cuentas','más unidades vendidas']))
+    if os.environ.get('FOTOS'): pg.screenshot(path='/tmp/v%d.png'%pg.viewport_size['width'],full_page=True)
+    x,f=ver([cta(1,10000,'Mixto',propina=1000,propina_tarj=500,pago_efec=4000),cta(2,5000,'Mixto',propina=500,pago_efec=5200),cta(3,2000,'Transferencia',propina=200),cta(4,1000,'Efectivo',propina=100,propina_efec=300)])
+    num=lambda v:int(v.replace('$','').replace('.',''))
+    fs=[r for r in f[1:]]; cu=[r for r in fs if r[0]!='Total']; to=fila('Total')
+    check('VC2: con pago mixto, 10% y propina en mano también calza', all(sum(num(r[c]) for r in cu)==num(to[c]) for c in (1,2,3)) and to==['Total','$57.990','$2.600','$60.590'])
+    check('VC2: avisa la propina que el garzón recibió en la mano', '$300 los recibió el garzón en la mano' in x)
+for vp_ in (None,{'width':390,'height':844}):
+    e=run({'email':'u','role':'','db':tt_db()},VC,LS_ADM,vp_); print('ERR VC',e)
 bad=[n for n,ok in results if not ok]; print('\nRESULT', len(results)-len(bad),'/',len(results),'OK', 'FALLAS:',bad)

@@ -1803,13 +1803,13 @@ function resumenHTML() {
   if (!r || r === 'cargando') return `<h2>Resumen del dueño</h2>${bar}<p class="mut">${r === 'cargando' ? 'Cargando…' : 'Elige un período.'}</p>${resp}`;
   if (r.err) return `<h2>Resumen del dueño</h2>${bar}<div class="card" style="color:var(--bad)">No se pudo cargar: ${esc(r.err)}</div>${resp}`;
   const A = r.A, B = r.B, top = Object.entries(A.pop).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const st = (t, a, b, f, malo) => `<div class="card stat"><span class="mut">${t}</span><b>${f(a)}</b><small>${rsVarTxt(a, b, malo)}</small></div>`;
+  const st = (t, a, b, f, d, malo) => `<div class="card stat"><span class="mut">${t}</span><b>${f(a)}</b><small>${rsVarTxt(a, b, malo)}</small><small class="mut stat-x">${d}</small></div>`;
   const lista = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join('') || '<p class="mut">Sin datos.</p>';
   return `<h2>Resumen del dueño · ${RSP[r.p]}</h2>${bar}
-  <div class="stats">${st('Ventas', A.venta, B.venta, money)}${st('Cuentas', A.n, B.n, x => x)}${st('Ticket promedio', A.tk, B.tk, money)}${st('Propinas', A.prop, B.prop, money)}${st('Descuentos', A.desc, B.desc, money, true)}${st('Gastos y compras', A.gasto, B.gasto, money, true)}${st('Resultado aprox.', A.util, B.util, money)}</div>
+  <div class="stats">${st('Ventas', A.venta, B.venta, money, 'Lo que vendió el local, con abonos de tortas y sin propinas.')}${st('Cuentas', A.n, B.n, x => x, 'Cobros ya pagados, de mesas y de mostrador.')}${st('Ticket promedio', A.tk, B.tk, money, 'Lo que gasta en promedio cada cuenta, sin propinas ni abonos de tortas.')}${st('Propinas', A.prop, B.prop, money, 'Dinero de los garzones, no es venta del local.')}${st('Descuentos', A.desc, B.desc, money, 'Lo que se rebajó a los clientes. Ya está restado de las ventas.', true)}${st('Gastos y compras', A.gasto, B.gasto, money, 'Gastos de caja más compras de insumos.', true)}${st('Resultado aprox.', A.util, B.util, money, 'Ventas menos gastos y compras.')}</div>
   <p class="mut" style="margin:6px 0">Las flechas comparan con el período anterior de igual duración. El resultado es ventas menos gastos de caja y compras de insumos; no incluye sueldos ni arriendo.</p>
   <div class="cols"><div class="card"><b>Más vendidos</b>${top.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><b>${v}</b></div>`).join('') || '<p class="mut">Sin datos.</p>'}</div>
-  <div class="card"><b>Por forma de pago</b>${lista(A.mp)}<b style="display:block;margin-top:12px">Por garzón</b>${lista(A.pg)}</div></div>
+  <div class="card"><b>Por forma de pago</b><p class="mut" style="margin:2px 0 6px">Solo ventas, sin propinas.</p>${lista(A.mp)}<b style="display:block;margin-top:12px">Por garzón</b><p class="mut" style="margin:2px 0 6px">Ventas de cada garzón, sin propinas.</p>${lista(A.pg)}</div></div>
   <div class="card noimp" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn-line" data-act="rsxls">Descargar Excel</button><button class="btn-line" data-act="rspdf">Imprimir / guardar PDF</button><button class="btn-line" data-act="rswa">Enviar por WhatsApp</button><a class="btn-line" href="mailto:?subject=${encodeURIComponent('Resumen · ' + (D.name || ''))}&body=${encodeURIComponent(rsTexto())}">Enviar por correo</a></div>${resp}`;
 }
 function invHTML() {
@@ -1940,23 +1940,40 @@ function resvHTML() {
     <label class="mut">Mesa<select id="rm" data-keep>${mesasOpt.join('')}</select></label>
     <input id="rnota" data-keep placeholder="Nota (cumpleaños, terraza…)" value="${fv('rnota')}"><button class="btn" data-act="rcrear">Guardar reserva</button></div></div>`;
 }
+/* Separa cada cobro en venta y propina por forma de pago: así Ventas + Propinas = Total cobrado siempre calza */
+function repartoPago(cu, abs) {
+  const f = () => ({ v: 0, p: 0 }), o = { Tarjeta: f(), Efectivo: f(), Transferencia: f(), mano: 0 };
+  cu.forEach(c => {
+    const q = partesPago(c), mx = c.metodo === 'Mixto';
+    const vE = mx ? Math.min(c.total, q.ef) : q.ef ? c.total : 0, vJ = mx ? c.total - vE : q.tj ? c.total : 0, vT = !mx && q.tr ? c.total : 0;
+    o.Efectivo.v += vE; o.Efectivo.p += q.ef - vE + c.pe; o.Tarjeta.v += vJ; o.Tarjeta.p += q.tj - vJ; o.Transferencia.v += vT; o.Transferencia.p += q.tr - vT;
+    if (c.metodo !== 'Mixto' && c.metodo !== 'Tarjeta') o.Tarjeta.p += c.pt;
+    if (!c.pq) o.mano += c.pe;
+  });
+  abs.forEach(a => { const q = partesAb(a); o.Efectivo.v += q.ef; o.Tarjeta.v += q.tj; o.Transferencia.v += q.tr; });
+  return o;
+}
 function cajaHTML() {
   const cu = L().cuentas.filter(c => hoy(c.t)); const sum = k => cu.reduce((a, c) => a + c[k], 0);
   /* Abonos de tortas: también son ingresos de dinero del día (tarjeta, efectivo o transferencia) y se muestran como ventas para cuadrar la caja */
   const abs = (L().abonosT || []).filter(a => !a.anul && hoy(a.t)).sort((a, b) => a.t - b.t), sumAb = abs.reduce((a, x) => a + x.m, 0);
   const tor = id => (L().tortas || []).find(t => t.id === id);
-  const por = {}; abs.forEach(a => { const q = partesAb(a); [['Efectivo', q.ef], ['Tarjeta', q.tj], ['Transferencia', q.tr]].forEach(([k, v]) => { if (v) por[k] = (por[k] || 0) + v; }); });
-  cu.forEach(c => { const q = partesPago(c); [['Efectivo', q.ef], ['Tarjeta', q.tj], ['Transferencia', q.tr]].forEach(([k, v]) => { if (v) por[k] = (por[k] || 0) + v; }); });
+  const rp = repartoPago(cu, abs), fp = ['Tarjeta', 'Efectivo', 'Transferencia'].filter(k => rp[k].v || rp[k].p);
+  const vCu = sum('total'), venta = vCu + sumAb, prop = sum('propina') + sum('pe') + sum('pt');
+  const propTxt = fp.filter(k => rp[k].p).map(k => k + ' ' + money(rp[k].p)).join(' · ');
   const pop = {}; cu.forEach(c => c.items.forEach(i => pop[i.n] = (pop[i.n] || 0) + i.q));
   const top = Object.entries(pop).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const listaAb = abs.map(a => { const t = tor(a.tid); return `<div class="row"><div>${hora(a.t)} · ${esc(t ? t.cli : 'Torta')}${t ? ' · ' + esc(t.desc) : ''}<div class="mut">${esc(abTxt(a))}${a.por ? ' · recibió ' + esc(a.por) : ''}${t && t.precio ? (a.m >= t.precio ? ' · pagada completa' : ' · abono de ' + money(t.precio)) : ''}</div></div><b>${money(a.m)}</b></div>`; }).join('');
+  const st = (t, v, d, x) => `<div class="card stat"><span class="mut">${t}</span><b>${v}</b><small class="mut">${d}</small>${x ? `<small class="mut stat-x">${x}</small>` : ''}</div>`;
   return `<h2>Ventas de hoy</h2><div class="stats">
-    <div class="card stat"><span class="mut">Ventas (incluye tortas)</span><b>${money(sum('total') + sumAb)}</b>${sumAb ? `<small class="mut">Cuentas ${money(sum('total'))} + abonos de tortas ${money(sumAb)}</small>` : ''}</div>
-    <div class="card stat"><span class="mut">Propinas (10% + efectivo + tarjeta)</span><b>${money(sum('propina') + sum('pe') + sum('pt'))}</b></div>
-    <div class="card stat"><span class="mut">Cuentas cerradas</span><b>${cu.length}</b>${abs.length ? `<small class="mut">+ ${abs.length} abono${abs.length > 1 ? 's' : ''} de tortas</small>` : ''}</div>
-    <div class="card stat"><span class="mut">Ticket promedio</span><b>${money(cu.length ? sum('total') / cu.length : 0)}</b></div></div>
-  <div class="cols"><div class="card"><b>Por forma de pago</b>${Object.entries(por).map(([k, v]) => `<div class="row"><span>${k}</span><b>${money(v)}</b></div>`).join('') || '<p class="mut" style="margin-top:8px">Aún no hay ventas hoy.</p>'}</div>
-  <div class="card"><b>Más vendidos</b>${top.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><b>${v}</b></div>`).join('') || '<p class="mut" style="margin-top:8px">Sin datos.</p>'}</div></div>
+    ${st('Ventas (incluye tortas)', money(venta), 'Lo que vendió el local. No incluye propinas.', sumAb ? `Cuentas ${money(vCu)} + abonos de tortas ${money(sumAb)}` : '')}
+    ${st('Propinas', money(prop), 'Es dinero de los garzones, no es venta del local.', propTxt)}
+    ${st('Total cobrado', money(venta + prop), 'Todo lo que pagaron los clientes: ventas + propinas.')}
+    ${st('Cuentas cerradas', cu.length, 'Cobros ya pagados, de mesas y de mostrador. Si una mesa paga por separado, cada pago cuenta como una cuenta.', abs.length ? `+ ${abs.length} abono${abs.length > 1 ? 's' : ''} de tortas` : '')}
+    ${st('Ticket promedio', money(cu.length ? vCu / cu.length : 0), 'Lo que gasta en promedio cada cuenta, sin propinas ni abonos de tortas.', cu.length ? `${money(vCu)} ÷ ${cu.length} cuenta${cu.length > 1 ? 's' : ''}` : '')}</div>
+  <div class="cols"><div class="card"><b>Por forma de pago</b><p class="mut" style="margin:2px 0 6px">Cómo pagaron los clientes, separando la venta de la propina.</p>${fp.length ? `<table class="fp"><thead><tr><th></th><th>Ventas</th><th>Propinas</th><th>Total</th></tr></thead><tbody>${fp.map(k => `<tr><td>${k}</td><td>${money(rp[k].v)}</td><td>${money(rp[k].p)}</td><td><b>${money(rp[k].v + rp[k].p)}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${money(venta)}</td><td>${money(prop)}</td><td>${money(venta + prop)}</td></tr></tfoot></table>
+    <p class="mut" style="margin:8px 0 0">${rp.mano ? `De las propinas en efectivo, ${money(rp.mano)} los recibió el garzón en la mano y no entraron a la caja. ` : ''}Para saber cuánto efectivo debe haber en la caja, usa la pestaña Caja: ahí también se cuentan el sencillo inicial, los gastos y los retiros.</p>` : '<p class="mut" style="margin-top:8px">Aún no hay ventas hoy.</p>'}</div>
+  <div class="card"><b>Más vendidos</b><p class="mut" style="margin:2px 0 6px">Los 5 productos con más unidades vendidas hoy.</p>${top.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><b>${v}</b></div>`).join('') || '<p class="mut" style="margin-top:8px">Sin datos.</p>'}</div></div>
   <div class="card" style="margin-top:12px"><b>Tortas pagadas hoy (abonos y pagos completos)</b>${listaAb || '<p class="mut" style="margin-top:8px">Hoy no se han recibido pagos de tortas.</p>'}${abs.length ? `<div class="row"><span><b>Total tortas</b></span><b>${money(sumAb)}</b></div><p class="mut" style="margin:6px 0 0">El saldo que se paga al retirar una torta aparece como cuenta normal ("Venta de tortas"). Aquí van los abonos y las tortas pagadas por adelantado.</p>` : ''}</div>
   <p class="mut" style="margin-top:12px">Este sistema no emite boletas ni facturas; solo controla pedidos, cuentas y ventas internas.</p>`;
 }
